@@ -1,7 +1,7 @@
 import { productUrl } from '@/app/helpers/productUrl';
 import type { Product } from '@/app/types/global.types';
 
-export const SITE_ORIGIN = 'https://liviec.com';
+export const SITE_ORIGIN = 'https://livibags.com';
 
 /** Copy de la tarjeta al compartir (WhatsApp, Linktree, Facebook). */
 export const SHARE_DESCRIPTION =

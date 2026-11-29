@@ -12,9 +12,9 @@ function isAllowedImageHost(hostname: string): boolean {
   return (
     host === 'localhost' ||
     host === '127.0.0.1' ||
-    host === 'liviec.com' ||
-    host === 'www.liviec.com' ||
-    host.endsWith('.liviec.com') ||
+    host === 'livibags.com' ||
+    host === 'www.livibags.com' ||
+    host.endsWith('.livibags.com') ||
     host.endsWith('.amazonaws.com')
   );
 }

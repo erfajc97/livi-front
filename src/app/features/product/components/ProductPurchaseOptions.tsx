@@ -226,7 +226,7 @@ export default function ProductPurchaseOptions({
     const url =
       typeof window !== 'undefined'
         ? window.location.href
-        : `https://liviec.com${productUrl(product)}`;
+        : `https://livibags.com${productUrl(product)}`;
     const msg = `Hola, me interesa ${product.name} de LIVI: ${url}`;
     window.open(`https://wa.me/593959010268?text=${encodeURIComponent(msg)}`, '_blank');
   };

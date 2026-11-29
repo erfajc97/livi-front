@@ -4,3 +4,6 @@ dist/
 .claude
 .agent
 .agents
+
+# Variables de producción que se suben a Render
+.env.render
