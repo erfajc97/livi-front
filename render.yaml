@@ -17,7 +17,7 @@ services:
     name: livi-web
     runtime: node
     plan: starter # el free duerme tras 15 min; producción corre en starter
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     # Servidor standalone del adapter @astrojs/node
     startCommand: node ./dist/server/entry.mjs
     healthCheckPath: /robots.txt # estático: no depende de que el API esté despierto
