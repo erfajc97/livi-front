@@ -166,8 +166,26 @@ export default function ProductPurchaseOptions({
       : `En stock · ${stock} disponibles`;
   const statusIsBad = !inStock;
 
+  // Producto simple: sin variantes (el admin solo cargó nombre, precio y, a lo
+  // sumo, tallas). Se vende igual: la línea del carrito es el producto base
+  // ("p-<id>") y el checkout manda productId en vez de productVariationId.
+  const isSimpleProduct = variants.length === 0;
+
   const getCartItem = () => {
-    if (!selected) return null;
+    if (!selected) {
+      if (!isSimpleProduct) return null;
+      return {
+        productId: product.id,
+        variantId: selectedSize ? `p-${product.id}|${selectedSize}` : `p-${product.id}`,
+        name: product.name,
+        size: selectedSize ?? undefined,
+        image: product.image ?? product.imageUrl ?? '',
+        price: hasDiscount ? discountedPrice : currentPrice,
+        quantity: 1,
+        maxQty: inStock ? stock : undefined,
+        stockAvailable: stock,
+      };
+    }
     return {
       productId: product.id,
       // Con combos reales (variante.color+talla) el id ya ES la combinación.
@@ -209,7 +227,7 @@ export default function ProductPurchaseOptions({
 
   const handleAddToCart = () => {
     if (!hasHydrated) { sonnerResponse('Cargando carrito...', 'error'); return; }
-    if (!selected) { sonnerResponse('Selecciona un color.', 'error'); return; }
+    if (!selected && !isSimpleProduct) { sonnerResponse('Selecciona un color.', 'error'); return; }
     if (sizeMissing) { sonnerResponse('Selecciona una talla.', 'error'); return; }
     if (!inStock) { sonnerResponse('No hay stock disponible.', 'error'); return; }
     proceedAdd();
@@ -217,7 +235,7 @@ export default function ProductPurchaseOptions({
 
   const handleFastPurchase = () => {
     if (!hasHydrated) { sonnerResponse('Cargando carrito...', 'error'); return; }
-    if (!selected) { sonnerResponse('Selecciona un color.', 'error'); return; }
+    if (!selected && !isSimpleProduct) { sonnerResponse('Selecciona un color.', 'error'); return; }
     if (sizeMissing) { sonnerResponse('Selecciona una talla.', 'error'); return; }
     if (!inStock) { sonnerResponse('No hay stock disponible.', 'error'); return; }
     proceedFastPurchase();

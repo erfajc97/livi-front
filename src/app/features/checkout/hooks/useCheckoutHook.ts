@@ -68,6 +68,14 @@ interface OrderItemPayload {
   priceOverride?: number;
 }
 
+/** Línea del carrito → ítem de orden. "p-<id>" = producto simple sin variante. */
+function toOrderItemPayload(item: { productId: string; variantId: string; quantity: number }): OrderItemPayload {
+  if (item.variantId.startsWith('p-')) {
+    return { productId: parseInt(item.productId, 10), quantity: item.quantity };
+  }
+  return { productVariationId: parseInt(item.variantId, 10), quantity: item.quantity };
+}
+
 export function useCheckoutHook() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [customer, setCustomer] = useState<CustomerFormData>(buildInitialCustomer);
@@ -284,10 +292,7 @@ export function useCheckoutHook() {
       }
 
       // Cada línea del carrito es una variante (color) del producto.
-      const orderItems: OrderItemPayload[] = items.map((item) => ({
-        productVariationId: parseInt(item.variantId, 10),
-        quantity: item.quantity,
-      }));
+      const orderItems: OrderItemPayload[] = items.map(toOrderItemPayload);
 
       const sizesNote = items
         .filter((i) => i.size)
@@ -361,10 +366,7 @@ export function useCheckoutHook() {
       }
 
       // Cada línea del carrito es una variante (color) del producto.
-      const orderItems: OrderItemPayload[] = items.map((item) => ({
-        productVariationId: parseInt(item.variantId, 10),
-        quantity: item.quantity,
-      }));
+      const orderItems: OrderItemPayload[] = items.map(toOrderItemPayload);
 
       const sizesNote = items
         .filter((i) => i.size)
