@@ -10,6 +10,7 @@ import TruckLineIcon from '@/assets/svg/TruckLineIcon';
 import { useDeliveryOffsetQuery, useDispatchCutoffQuery } from '@/app/tanstack-queries/settingsQuery';
 import PaymentMethodIcons from '@/app/components/PaymentMethodIcons';
 import type { Product, ProductVariant } from '@/app/types/global.types';
+import FitImage from '@/app/components/FitImage';
 
 interface ProductPurchaseOptionsProps {
   product: Product;
@@ -335,7 +336,7 @@ export default function ProductPurchaseOptions({
 
       <TrustIcons />
 
-      <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 border-t border-border bg-bg/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      <div data-buybar className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 border-t border-border bg-bg/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <button
           onClick={handleAddToCart}
           disabled={!inStock}
@@ -565,11 +566,11 @@ function PairsWithRail({ products }: { products: Product[] }) {
             <div key={p.id} className="w-[118px] shrink-0">
               <a href={`/producto/${p.id}`} className="block aspect-[4/5] overflow-hidden bg-bg-alt">
                 {img && (
-                  <img
+                  <FitImage
                     src={img}
                     alt={p.name}
                     loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                    className="h-full w-full transition-transform duration-300 hover:scale-[1.03]"
                   />
                 )}
               </a>

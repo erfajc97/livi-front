@@ -4,6 +4,7 @@ import AppProviders from '@/app/providers/AppProviders';
 import ProductPurchaseOptions from './ProductPurchaseOptions';
 import { EMBLA_DURATION } from '@/app/components/UI/CarouselNav';
 import type { Product, ProductVariant } from '@/app/types/global.types';
+import FitImage from '@/app/components/FitImage';
 
 interface ProductDetailIslandProps {
   product: Product;
@@ -71,11 +72,11 @@ function ProductGallery({
             <div className="flex h-full">
               {list.map((img, i) => (
                 <div key={i} className="h-full min-w-0 shrink-0 basis-full">
-                  <img
+                  <FitImage
                     src={img}
                     alt={i === 0 ? name : `${name} ${i + 1}`}
                     draggable={false}
-                    className="h-full w-full select-none object-cover"
+                    className="h-full w-full select-none"
                   />
                 </div>
               ))}
@@ -110,11 +111,12 @@ function ProductGallery({
               list.length % 2 !== 0 && i === list.length - 1 ? 'col-span-2' : ''
             }`}
           >
-            <img
+            <FitImage
               src={img}
               alt={i === 0 ? name : `${name} ${i + 1}`}
               loading={i < 2 ? 'eager' : 'lazy'}
-              className={`w-full object-cover ${
+              fitRatio={list.length % 2 !== 0 && i === list.length - 1 ? 8 / 5 : 3 / 4}
+              className={`w-full ${
                 list.length % 2 !== 0 && i === list.length - 1
                   ? 'aspect-[8/5]'
                   : 'aspect-[3/4]'

@@ -5,6 +5,7 @@ import { productUrl as productUrlHelper } from '@/app/helpers/productUrl';
 import { useCartStore, type CartItem } from '@/app/store/cart/cartStore';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
 import type { Product } from '@/app/types/global.types';
+import FitImage from '@/app/components/FitImage';
 
 interface ProductCardProps {
   product: Product;
@@ -114,21 +115,21 @@ export default function ProductCard({ product }: ProductCardProps) {
         <a href={productUrl} className="relative block h-full w-full">
           {displayImage ? (
             <>
-              <img
+              <FitImage
                 data-gallery-role="principal"
                 src={displayImage}
                 alt={product.name}
                 loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 md:group-hover/card:scale-[1.03]"
+                className="h-full w-full transition-transform duration-500 md:group-hover/card:scale-[1.03]"
               />
               {hoverImage && (
-                <img
+                <FitImage
                   data-gallery-role="hover"
                   src={hoverImage}
                   alt=""
                   aria-hidden
                   loading="lazy"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-300 md:group-hover/card:opacity-100"
+                  className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-300 md:group-hover/card:opacity-100"
                 />
               )}
             </>
