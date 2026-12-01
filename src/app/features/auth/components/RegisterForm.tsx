@@ -12,9 +12,11 @@ import Loader from '@/app/components/Loader';
 interface RegisterFormProps {
   onSuccess: () => void;
   onSwitchToLogin: () => void;
+  /** Dentro de /cuenta las pestañas ya titulan y cambian de modo. */
+  bare?: boolean;
 }
 
-export default function RegisterForm({ onSuccess, onSwitchToLogin }: RegisterFormProps) {
+export default function RegisterForm({ onSuccess, onSwitchToLogin, bare = false }: RegisterFormProps) {
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -246,12 +248,14 @@ export default function RegisterForm({ onSuccess, onSwitchToLogin }: RegisterFor
         </div>
 
         {/* Switch to login */}
-        <p className="mt-1 text-center font-body text-sm text-text-soft">
-          ¿Ya tienes cuenta?{' '}
-          <button type="button" onClick={onSwitchToLogin} className="border-b border-text pb-0.5 text-text transition-colors hover:border-accent hover:text-accent">
-            Ingresar
-          </button>
-        </p>
+        {!bare && (
+          <p className="mt-1 text-center font-body text-sm text-text-soft">
+            ¿Ya tienes cuenta?{' '}
+            <button type="button" onClick={onSwitchToLogin} className="border-b border-text pb-0.5 text-text transition-colors hover:border-accent hover:text-accent">
+              Ingresar
+            </button>
+          </p>
+        )}
       </form>
     </div>
   );

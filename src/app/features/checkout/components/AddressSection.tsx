@@ -1,193 +1,115 @@
 import SearchableSelect from '@/app/components/UI/SearchableSelect';
-import { INPUT_UNDERLINE } from '@/app/components/UI/formClasses';
 import { PROVINCE_NAMES, cantonsOf, ALL_CANTONS } from '@/app/data/ecuadorLocations';
+import { CO_FIELD, CO_LABEL } from './fieldClasses';
+import { OptionButton } from './CheckoutStep';
 import type { CustomerFormData } from '../types';
 import type { Address } from '@/app/features/profile/types';
 
 interface AddressSectionProps {
   customer: CustomerFormData;
   onChange: (field: keyof CustomerFormData, value: string) => void;
-  /** Retiro en tienda: no hace falta dirección ni provincia. */
-  isPickup: boolean;
   /** Direcciones guardadas del usuario (REQ-062); vacío si es guest. */
   savedAddresses?: Address[];
   /** Dirección aplicada al formulario; null = "nueva dirección" a mano. */
   selectedAddressId?: string | null;
   onSelectAddress?: (id: string | null) => void;
+  /** Texto del costo de envío ya resuelto (Gratis / $3.00) o null si falta ciudad. */
+  shippingNote?: string | null;
 }
 
 /**
- * Datos de quien recibe: nombre, documento, teléfono y —si hay envío— la
- * dirección. Va al final del paso 1, después de elegir cómo recibir el pedido.
- * Si el usuario tiene direcciones guardadas, arriba va el selector para
- * autocompletar (la predeterminada ya viene preseleccionada).
+ * Paso 1 (envío): provincia, ciudad, dirección y referencia. Con sesión, arriba
+ * va el selector de direcciones guardadas (la predeterminada ya viene aplicada).
  */
 export default function AddressSection({
   customer,
   onChange,
-  isPickup,
   savedAddresses = [],
   selectedAddressId = null,
   onSelectAddress,
+  shippingNote,
 }: AddressSectionProps) {
-  const showSavedSelector = !isPickup && savedAddresses.length > 0 && onSelectAddress != null;
+  const showSaved = savedAddresses.length > 0 && onSelectAddress != null;
 
   return (
-    <section>
-      <h2 className="mb-1 font-heading text-xl font-normal text-text">
-        {isPickup ? '¿Quién retira el pedido?' : '¿Dónde enviamos tu pedido?'}
-      </h2>
-      <p className="mb-5 font-body text-[11px] text-text-muted">
-        {isPickup ? 'Datos de quien pasa a retirar' : 'Nombre y dirección de entrega'}
-      </p>
-
-      {showSavedSelector && (
-        <div className="mb-6">
-          <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.22em] text-text-muted">
-            Usa una dirección guardada
-          </p>
-          <div className="flex flex-col gap-2">
-            {savedAddresses.map((addr) => {
-              const active = selectedAddressId === addr.id;
-              return (
-                <button
-                  key={addr.id}
-                  type="button"
-                  onClick={() => onSelectAddress?.(addr.id)}
-                  className={`flex items-center gap-3 border px-4 py-3 text-left transition-colors ${
-                    active ? 'border-text bg-bg-alt' : 'border-border hover:border-text'
-                  }`}
-                >
-                  <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center border transition-colors ${
-                      active ? 'border-text' : 'border-border'
-                    }`}
-                  >
-                    {active && <span className="h-2 w-2 bg-text" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-body text-[13px] font-medium leading-snug text-text">
-                        {addr.alias}
-                      </span>
-                      {addr.isDefault && (
-                        <span className="bg-accent/10 px-2 py-0.5 font-body text-[9px] uppercase tracking-[0.12em] text-accent">
-                          Predeterminada
-                        </span>
-                      )}
-                    </span>
-                    <span className="block truncate font-body text-[11px] text-text-muted">
-                      {addr.direccion}, {addr.ciudad}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
+    <div>
+      {showSaved && (
+        <div className="mb-5">
+          <p className={`${CO_LABEL} mb-2`}>Usa una dirección guardada</p>
+          <div className="flex flex-col gap-2.5">
+            {savedAddresses.map((addr) => (
+              <OptionButton
+                key={addr.id}
+                pressed={selectedAddressId === addr.id}
+                title={addr.isDefault ? `${addr.alias} · Predeterminada` : addr.alias}
+                hint={`${addr.direccion}, ${addr.ciudad}`}
+                onClick={() => onSelectAddress?.(addr.id)}
+              />
+            ))}
+            <OptionButton
+              pressed={selectedAddressId === null}
+              title="Otra dirección"
+              hint="Escribir los datos a mano"
               onClick={() => onSelectAddress?.(null)}
-              className={`flex items-center gap-3 border px-4 py-3 text-left transition-colors ${
-                selectedAddressId === null ? 'border-text bg-bg-alt' : 'border-border hover:border-text'
-              }`}
-            >
-              <span
-                className={`flex h-4 w-4 shrink-0 items-center justify-center border transition-colors ${
-                  selectedAddressId === null ? 'border-text' : 'border-border'
-                }`}
-              >
-                {selectedAddressId === null && <span className="h-2 w-2 bg-text" />}
-              </span>
-              <span className="font-body text-[13px] leading-snug text-text">
-                Nueva dirección — escribir los datos a mano
-              </span>
-            </button>
+            />
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 gap-y-5 md:grid-cols-2">
-        <input
-          type="text"
-          placeholder="Nombres *"
-          value={customer.name}
-          onChange={(e) => onChange('name', e.target.value)}
-          className={INPUT_UNDERLINE}
-          required
-        />
-        <input
-          type="text"
-          placeholder="Apellidos *"
-          value={customer.lastName}
-          onChange={(e) => onChange('lastName', e.target.value)}
-          className={INPUT_UNDERLINE}
-          required
-        />
-        <input
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={13}
-          placeholder="Cédula / RUC"
-          value={customer.cedula}
-          onChange={(e) => onChange('cedula', e.target.value)}
-          className={INPUT_UNDERLINE}
-        />
-        <input
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          maxLength={10}
-          placeholder="Número telefónico (10 dígitos) *"
-          value={customer.phone}
-          onChange={(e) => onChange('phone', e.target.value)}
-          className={INPUT_UNDERLINE}
-          required
-        />
-
-        {!isPickup && (
-          <input
-            type="text"
-            placeholder="Dirección *"
-            value={customer.address}
-            onChange={(e) => onChange('address', e.target.value)}
-            className={`${INPUT_UNDERLINE} md:col-span-2`}
-            required
-          />
-        )}
-
-        {!isPickup && (
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="co-province" className={CO_LABEL}>Provincia</label>
           <SearchableSelect
+            id="co-province"
             value={customer.province}
             options={PROVINCE_NAMES}
-            placeholder="Provincia"
-            inputClassName={INPUT_UNDERLINE}
+            placeholder="Elige tu provincia"
+            inputClassName={CO_FIELD}
             onChange={(v) => {
               onChange('province', v);
               if (v !== customer.province) onChange('city', '');
             }}
           />
-        )}
-
-        {/* En retiro no se pregunta ciudad: el punto de retiro ya la define y
-            pedirla obligaba a llenar un dato que no cambia nada. */}
-        {!isPickup && (
+        </div>
+        <div>
+          <label htmlFor="co-city" className={CO_LABEL}>Ciudad</label>
           <SearchableSelect
+            id="co-city"
             value={customer.city}
             options={customer.province ? cantonsOf(customer.province) : ALL_CANTONS}
-            placeholder="Ciudad *"
-            inputClassName={INPUT_UNDERLINE}
+            placeholder="Elige tu ciudad"
+            inputClassName={CO_FIELD}
             onChange={(v) => onChange('city', v)}
           />
-        )}
-
-        <input
-          type="text"
-          placeholder="Referencia (opcional)"
-          value={customer.reference}
-          onChange={(e) => onChange('reference', e.target.value)}
-          className={`${INPUT_UNDERLINE} md:col-span-2`}
-        />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="co-address" className={CO_LABEL}>Dirección</label>
+          <input
+            id="co-address"
+            type="text"
+            autoComplete="street-address"
+            placeholder="Calle, número, urbanización"
+            value={customer.address}
+            onChange={(e) => onChange('address', e.target.value)}
+            className={CO_FIELD}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="co-reference" className={CO_LABEL}>Referencia (opcional)</label>
+          <input
+            id="co-reference"
+            type="text"
+            placeholder="Casa esquinera, portón negro"
+            value={customer.reference}
+            onChange={(e) => onChange('reference', e.target.value)}
+            className={CO_FIELD}
+          />
+        </div>
       </div>
-    </section>
+
+      <p className="mt-3 font-body text-sm text-text-muted" aria-live="polite">
+        {shippingNote ?? 'El costo de envío se calcula al elegir tu ciudad.'}
+      </p>
+    </div>
   );
 }

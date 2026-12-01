@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import PublicLayout from '@/layouts/PublicLayout.astro';
-import HeroSection from '@/app/features/landing/components/sections-home/HeroSection.astro';
+import HeroCarousel from '@/app/features/landing/components/sections-home/HeroCarousel';
 import Home from '@/app/features/landing/pages/home/Home';
 import {
   absoluteImageUrl,
@@ -10,13 +10,19 @@ import {
   websiteJsonLd,
 } from '@/app/helpers/seoMeta';
 import { fetchVisibleBanners } from '@/app/tanstack-queries/bannersQuery';
+import { fetchProducts } from '@/app/tanstack-queries/productsQuery';
+import { fetchCategoryList } from '@/app/features/catalog/lib/categories';
 import { isVideoUrl } from '@/app/helpers/bannerMedia';
 import type { Banner } from '@/app/types/global.types';
 
-const banners = await fetchVisibleBanners();
-// `/banners/visible` ya filtra por tipo `hero` y ordena por `position`:
-// el primero es la portada que administra el panel (imagen o video).
-const heroBanner = banners[0] ?? null;
+// `/banners/visible` ya filtra por tipo `hero` y ordena por `position`: son las
+// portadas del carrusel que administra el panel (imagen o video).
+const [banners, shop, categories] = await Promise.all([
+  fetchVisibleBanners(),
+  // Más vendidos primero (`salesCount` real): alimenta riel, modelo y "completa el look".
+  fetchProducts({ limit: 100, page: 1, sortBy: 'salesCount', sortOrder: 'DESC' }),
+  fetchCategoryList(),
+]);
 
 /** Ni og:image ni ImageObject admiten un video: se cambia por su arte móvil. */
 const asStillImage = (banner: Banner) => {
@@ -41,8 +47,7 @@ const firstBannerImage = absoluteImageUrl(
   jsonLd={[websiteJsonLd(), homepageBannersJsonLd(stillBanners)]}
 >
   <h1 class="sr-only">Pañaleras y mochilas de cuero premium en Ecuador</h1>
-  {/* Hero editorial LIVI (ref. PDF pág. 14). La portada (imagen o video) sale
-      del primer banner `hero` visible; sin banner cae al arte de marca. */}
-  <HeroSection banner={heroBanner} />
-  <Home client:load />
+  {/* Carrusel de portada (banners del admin) */}
+  <HeroCarousel banners={banners} client:load />
+  <Home client:load initialProducts={shop.content} initialCategories={categories} />
 </PublicLayout>

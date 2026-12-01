@@ -1,168 +1,131 @@
+import { useState } from 'react';
 import Loader from '@/app/components/Loader';
-import { BTN_PRIMARY } from '@/app/components/UI/formClasses';
-import CheckoutStepTabs from './CheckoutStepTabs';
-import ContactSection from './ContactSection';
+import { formatCurrency } from '@/app/helpers/formatCurrency';
+import type { useCheckoutHook } from '../hooks/useCheckoutHook';
+import CheckoutStep from './CheckoutStep';
+import DeliverySection, { PICKUP_PLACES } from './DeliverySection';
 import AddressSection from './AddressSection';
-import DeliverySection, { type DeliveryMode } from './DeliverySection';
+import ContactSection from './ContactSection';
 import PaymentSection from './PaymentSection';
-import TransferBankInfoStep from './TransferBankInfoStep';
-import TermsAcceptance from './TermsAcceptance';
-import { validateContact } from '../validators';
-import type { CustomerFormData, DeliveryMethod, PaymentMethod, DeliveryOption } from '../types';
-import type { Address } from '@/app/features/profile/types';
+import { CO_MISS } from './fieldClasses';
+
+type CheckoutData = ReturnType<typeof useCheckoutHook>;
 
 interface CheckoutFormProps {
-  step: 1 | 2 | 3;
-  setStep: (step: 1 | 2 | 3) => void;
-  customer: CustomerFormData;
-  deliveryMethod: DeliveryMethod | null;
-  paymentMethod: PaymentMethod | null;
-  deliveryOptions: DeliveryOption[];
-  deliveryLoading: boolean;
-  isPending: boolean;
-  total: number;
-  handleCustomerChange: (field: keyof CustomerFormData, value: string) => void;
-  setDeliveryMethod: (val: DeliveryMethod) => void;
-  setPaymentMethod: (val: PaymentMethod) => void;
-  termsAccepted: boolean;
-  setTermsAccepted: (val: boolean) => void;
-  handleNextStep: () => void;
-  handleSubmit: () => void;
-  handleTransferSubmit: (receiptFile: File) => void;
-  deliveryMode: DeliveryMode;
-  setDeliveryMode: (mode: DeliveryMode) => void;
-  isAuthenticated: boolean;
-  onLogin: () => void;
-  /** Direcciones guardadas del usuario (REQ-062); vacío si es guest. */
-  savedAddresses: Address[];
-  selectedAddressId: string | null;
-  handleSelectAddress: (id: string | null) => void;
+  data: CheckoutData;
 }
 
-export default function CheckoutForm({
-  step,
-  setStep,
-  customer,
-  deliveryMethod,
-  paymentMethod,
-  deliveryOptions,
-  deliveryLoading,
-  isPending,
-  total,
-  handleCustomerChange,
-  setDeliveryMethod,
-  setPaymentMethod,
-  termsAccepted,
-  setTermsAccepted,
-  handleNextStep,
-  handleSubmit,
-  handleTransferSubmit,
-  deliveryMode,
-  setDeliveryMode,
-  isAuthenticated,
-  onLogin,
-  savedAddresses,
-  selectedAddressId,
-  handleSelectAddress,
-}: CheckoutFormProps) {
+/**
+ * Columna izquierda del checkout (prototipo): tres pasos que se cierran con su
+ * resumen y "Cambiar", y debajo "Confirmar pedido · $total" que sigue
+ * deshabilitado mientras falte algo, diciendo exactamente qué.
+ */
+export default function CheckoutForm({ data }: CheckoutFormProps) {
+  const {
+    step, setStep, customer, deliveryMethod, deliveryOptions, deliveryMode, setDeliveryMode, setDeliveryMethod,
+    handleCustomerChange, savedAddresses, selectedAddressId, handleSelectAddress, isAuthenticated, openAuth,
+    paymentMethod, setPaymentMethod, termsAccepted, setTermsAccepted, payphoneSurcharge, total, isPending,
+    isPickup, deliveryReady, dataReady, dataError, missing, goNext, handleConfirm, deliveryCost, shippingPending,
+    couponFreeShipping, freeShippingApplies,
+  } = data;
 
-  // El paso 1 solo avanza con los datos completos y un método de entrega
-  // elegido: hasta entonces el botón queda deshabilitado.
-  // El modo manda sobre los campos: al marcar "retiro" la dirección sobra
-  // aunque todavía no se haya elegido el punto concreto.
-  const isPickup = deliveryMode === 'pickup';
-  const contactError = validateContact(customer, { requiresAddress: !isPickup });
-  const canContinue = contactError === null && deliveryMethod !== null;
+  // El error de los datos solo aparece cuando el cliente ya escribió algo.
+  const [dataTouched, setDataTouched] = useState(false);
+  const touchedChange = (field: Parameters<typeof handleCustomerChange>[0], value: string) => {
+    setDataTouched(true);
+    handleCustomerChange(field, value);
+  };
 
-  const onFormSubmit = (e: React.FormEvent) => {
+  const shippingNote = shippingPending
+    ? null
+    : couponFreeShipping || freeShippingApplies
+      ? 'Tu envío es gratis.'
+      : deliveryMethod
+        ? `Envío Servientrega: ${deliveryCost === 0 ? 'sin costo' : formatCurrency(deliveryCost)}.`
+        : null;
+
+  const pickupPlace = deliveryMethod ? PICKUP_PLACES[deliveryMethod] : undefined;
+  const deliverySummary = isPickup
+    ? `Retiro${pickupPlace ? ` en ${pickupPlace.name}` : ''}`
+    : `${customer.city}${customer.address ? ` · ${customer.address}` : ''}`;
+  const dataSummary = `${`${customer.name} ${customer.lastName}`.trim()} · ${customer.email}`;
+
+  const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (step === 1) handleNextStep();
-    else if (step === 2) {
-      if (paymentMethod === 'TRANSFERENCIA') {
-        setStep(3);
-      } else {
-        handleSubmit();
-      }
-    }
+    // Enter dentro de un campo avanza de paso; confirmar es siempre un clic explícito.
+    if (step < 3) goNext(step as 1 | 2);
   };
 
   return (
-    <form className="flex flex-col gap-6" onSubmit={onFormSubmit}>
-      {step !== 3 && <CheckoutStepTabs step={step} setStep={setStep} canGoToStep2={canContinue} />}
+    <div>
+      <h1 className="text-[clamp(32px,3.2vw,42px)]">Finaliza tu compra</h1>
+      <p className="mb-6 mt-2.5 font-body text-text-muted">
+        Son tres pasos. ¿Dudas? WhatsApp +593 95 901 0268.
+      </p>
 
-      {step === 1 && (
-        <>
+      <form onSubmit={onSubmit} noValidate>
+        <CheckoutStep n={1} title="¿Cómo la recibes?" current={step} summary={deliverySummary} onEdit={setStep}>
           <DeliverySection
             options={deliveryOptions}
-            isLoading={deliveryLoading}
             selected={deliveryMethod}
             onSelect={setDeliveryMethod}
             mode={deliveryMode}
             onModeChange={setDeliveryMode}
           />
+          {!isPickup && (
+            <AddressSection
+              customer={customer}
+              onChange={handleCustomerChange}
+              savedAddresses={savedAddresses}
+              selectedAddressId={selectedAddressId}
+              onSelectAddress={handleSelectAddress}
+              shippingNote={shippingNote}
+            />
+          )}
+          <button type="submit" className="btn-livi mt-[18px]" disabled={!deliveryReady}>
+            Continuar
+          </button>
+        </CheckoutStep>
+
+        <CheckoutStep n={2} title="Tus datos" current={step} summary={dataSummary} onEdit={setStep}>
           <ContactSection
             customer={customer}
-            onChange={handleCustomerChange}
+            onChange={touchedChange}
             isAuthenticated={isAuthenticated}
-            onLogin={onLogin}
+            onLogin={openAuth}
+            error={dataTouched ? dataError : null}
           />
-          <AddressSection
-            customer={customer}
-            onChange={handleCustomerChange}
-            isPickup={isPickup}
-            savedAddresses={savedAddresses}
-            selectedAddressId={selectedAddressId}
-            onSelectAddress={handleSelectAddress}
-          />
-          <div className="mt-2">
-            {/* Mismo CTA que el resto del flujo de compra (formClasses):
-                deshabilitado se atenúa, no cambia de forma. */}
-            <button
-              type="submit"
-              disabled={!canContinue}
-              className={BTN_PRIMARY}
-            >
-              Continuar
-            </button>
-            {!canContinue && (
-              <p className="mt-2 font-body text-[11px] text-text-muted">
-                {contactError ?? 'Selecciona un método de entrega.'}
-              </p>
-            )}
-          </div>
-        </>
-      )}
-
-      {step === 2 && (
-        <>
-          <PaymentSection selected={paymentMethod} onSelect={setPaymentMethod} />
-          <TermsAcceptance checked={termsAccepted} onChange={setTermsAccepted} />
-          <button
-            type="submit"
-            disabled={isPending || !paymentMethod || !termsAccepted}
-            className={`mt-2 ${BTN_PRIMARY}`}
-          >
-            {isPending ? (
-              <Loader size={18} color="currentColor" className="mx-auto" />
-            ) : paymentMethod === 'TRANSFERENCIA' ? (
-              'Ver datos bancarios'
-            ) : (
-              'Confirmar pedido'
-            )}
+          <button type="submit" className="btn-livi mt-3.5" disabled={!dataReady}>
+            Continuar
           </button>
-        </>
-      )}
+        </CheckoutStep>
 
-      {step === 3 && (
-        <TransferBankInfoStep
-          total={total}
-          isPending={isPending}
-          termsAccepted={termsAccepted}
-          onTermsChange={setTermsAccepted}
-          onConfirm={handleTransferSubmit}
-          onBack={() => setStep(2)}
-        />
-      )}
-    </form>
+        <CheckoutStep n={3} title="¿Cómo pagas?" current={step} onEdit={setStep}>
+          <PaymentSection
+            selected={paymentMethod}
+            onSelect={setPaymentMethod}
+            surcharge={payphoneSurcharge}
+            termsAccepted={termsAccepted}
+            onTermsChange={setTermsAccepted}
+          />
+        </CheckoutStep>
+      </form>
+
+      <div className="border-t border-line pt-[22px]">
+        <button
+          type="button"
+          className="btn-livi btn-livi--full"
+          disabled={missing.length > 0 || isPending}
+          onClick={handleConfirm}
+        >
+          {isPending ? <Loader size={18} color="currentColor" /> : `Confirmar pedido · ${formatCurrency(total)}`}
+        </button>
+        {missing.length > 0 && (
+          <p className={CO_MISS} aria-live="polite">
+            Para confirmar falta: {missing.join(', ')}.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

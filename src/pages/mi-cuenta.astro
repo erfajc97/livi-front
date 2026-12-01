@@ -1,8 +1,8 @@
 ---
-import PublicLayout from '@/layouts/PublicLayout.astro';
-import Profile from '@/app/features/profile/Profile';
----
+// La cuenta vive ahora en /cuenta. Se conserva esta URL (enlaces, correos y
+// favoritos antiguos) con una redirección permanente; el navegador mantiene el
+// #fragmento (#pedidos, #direcciones).
+export const prerender = false;
 
-<PublicLayout title="Mi Cuenta — LIVI" description="Gestiona tu perfil, pedidos y direcciones" robots="noindex,nofollow">
-  <Profile client:load />
-</PublicLayout>
+return Astro.redirect('/cuenta', 301);
+---

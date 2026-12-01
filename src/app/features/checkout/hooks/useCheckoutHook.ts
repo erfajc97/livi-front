@@ -1,4 +1,3 @@
-import { prepareReceiptUpload } from '@/app/helpers/prepareImageUpload';
 import { useState, useEffect, useRef } from 'react';
 import { useCartStore } from '@/app/store/cart/cartStore';
 import { useAuthStore } from '@/app/store/auth/authStore';
@@ -9,6 +8,7 @@ import { calcPayphoneSurcharge } from '@/app/helpers/calcPayphoneSurcharge';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
 import axiosInstance from '@/app/config/axiosConfig';
 import { API_ENDPOINTS } from '@/app/api/endpoints';
+import { saveLastOrder } from '@/app/features/order/lastOrder';
 import { normalizeCustomerField, validateContact } from '../validators';
 import { isPickupMethod, PICKUP_METHODS, type DeliveryMode } from '../components/DeliverySection';
 import type { CustomerFormData, PaymentMethod, DeliveryMethod } from '../types';
@@ -162,7 +162,10 @@ export function useCheckoutHook() {
 
   const productSubtotal = subtotal;
 
-  const { methods: deliveryOptions, isLoading: deliveryLoading } = useDeliveryMethodsHook(customer.city);
+  const { methods: deliveryOptions, isLoading: deliveryLoading } = useDeliveryMethodsHook(
+    // En retiro la ciudad no cuenta: los puntos de Guayaquil se ofrecen siempre.
+    deliveryMode === 'pickup' ? '' : customer.city,
+  );
 
   // La ciudad se elige DESPUÉS del método: si la nueva ciudad no admite el
   // método ya marcado, se limpia (antes se borraba con cualquier cambio de
@@ -174,6 +177,17 @@ export function useCheckoutHook() {
     }
   }, [deliveryOptions, deliveryMethod]);
 
+  // Envío a domicilio: la ciudad decide el método (Servientrega GYE o Nacional),
+  // así que no se le pregunta al cliente: se elige solo al tener ciudad.
+  useEffect(() => {
+    if (deliveryMode !== 'shipping' || !customer.city.trim()) return;
+    const shipping = deliveryOptions.filter((o) => !PICKUP_METHODS.includes(o.method));
+    if (shipping.length === 0) return;
+    if (!shipping.some((o) => o.method === deliveryMethod)) {
+      setDeliveryMethod(shipping[0].method);
+    }
+  }, [deliveryMode, customer.city, deliveryOptions, deliveryMethod]);
+
   const { data: freeShippingFrom = 0 } = useFreeShippingThresholdQuery();
   const isGift = useCartStore((s) => s.isGift);
   const giftMessage = useCartStore((s) => s.giftMessage);
@@ -182,7 +196,9 @@ export function useCheckoutHook() {
   // Envío gratis desde un monto (sobre subtotal − cupón); el servidor lo vuelve a aplicar.
   const freeShippingApplies = freeShippingFrom > 0 && afterDiscount >= freeShippingFrom;
 
-  const deliveryCost = couponFreeShipping || freeShippingApplies
+  // Envío a domicilio sin ciudad todavía: el costo se calcula al elegirla.
+  const shippingPending = deliveryMode === 'shipping' && !customer.city.trim();
+  const deliveryCost = couponFreeShipping || freeShippingApplies || shippingPending
     ? 0
     : deliveryMethod
       ? (deliveryOptions.find((m) => m.method === deliveryMethod)?.cost ?? 0)
@@ -247,210 +263,169 @@ export function useCheckoutHook() {
     setCouponMessage('');
   };
 
-  const handleNextStep = () => {
-    const contactError = validateContact(customer, {
-      requiresAddress: deliveryMode !== 'pickup',
-    });
-    if (contactError) {
-      sonnerResponse(contactError, 'error');
+  const isPickup = deliveryMode === 'pickup';
+
+  // ¿Qué falta para confirmar? Mismo orden de los pasos; alimenta la línea
+  // "Para confirmar falta: …" bajo el botón.
+  const dataError = validateContact(customer, { requiresAddress: false });
+  const deliveryReady = isPickup
+    ? deliveryMethod !== null
+    : customer.city.trim() !== '' && customer.address.trim() !== '' && deliveryMethod !== null;
+  const dataReady = dataError === null;
+  const paymentReady = paymentMethod !== null && termsAccepted;
+
+  const missing: string[] = [];
+  if (isPickup) {
+    if (!deliveryMethod) missing.push('elegir el punto de retiro');
+  } else {
+    if (!customer.city.trim()) missing.push('elegir tu ciudad');
+    if (!customer.address.trim()) missing.push('escribir la dirección');
+  }
+  if (!dataReady) missing.push('completar tus datos');
+  if (!paymentMethod) missing.push('elegir cómo pagar');
+  if (!termsAccepted) missing.push('aceptar los términos');
+  if (items.length === 0) missing.push('agregar algo al carrito');
+
+  // Avanzar de paso: cada "Continuar" valida solo lo de su paso.
+  const goNext = (from: 1 | 2) => {
+    if (from === 1 && !deliveryReady) {
+      sonnerResponse(
+        isPickup ? 'Elige el punto de retiro.' : 'Elige tu ciudad y escribe la dirección.',
+        'error',
+      );
       return;
     }
-    if (!deliveryMethod) {
-      sonnerResponse('Selecciona un método de entrega.', 'error');
+    if (from === 2 && dataError) {
+      sonnerResponse(dataError, 'error');
       return;
     }
-    if (items.length === 0) {
-      sonnerResponse('Tu carrito está vacío.', 'error');
-      return;
+    if (from === 1) {
+      savePrefs({
+        phone: customer.phone,
+        city: customer.city,
+        address: customer.address,
+        deliveryMethod: deliveryMethod ?? undefined,
+      });
     }
-    // Save preferences for next time
-    savePrefs({
-      phone: customer.phone,
-      city: customer.city,
-      address: customer.address,
-      deliveryMethod: deliveryMethod ?? undefined,
-    });
-    setStep(2);
+    setStep((from + 1) as 2 | 3);
   };
 
-  const handleSubmit = async () => {
-    if (!paymentMethod) {
-      sonnerResponse('Selecciona un método de pago.', 'error');
+  /** Guarda los datos de contacto en el perfil (segundo plano, solo con sesión). */
+  const saveProfileInBackground = () => {
+    if (!useAuthStore.getState().isAuthenticated) return;
+    axiosInstance.patch(API_ENDPOINTS.USER_ME, {
+      firstName: customer.name,
+      lastName: customer.lastName,
+      phone: customer.phone,
+      cedula: customer.cedula,
+      province: customer.province,
+      city: customer.city,
+      address: customer.address,
+      reference: customer.reference,
+      preferredDeliveryMethod: deliveryMethod,
+    }).catch(() => {}); // fire and forget
+  };
+
+  /** Cuerpo de POST /payments/create-transaction (el servidor recalcula los montos). */
+  const buildPayload = (method: PaymentMethod) => {
+    // Cada línea del carrito es una variante (color) del producto.
+    const orderItems: OrderItemPayload[] = items.map(toOrderItemPayload);
+
+    const sizesNote = items
+      .filter((i) => i.size)
+      .map((i) => `${i.name}${i.variationName ? ` ${i.variationName}` : ''} — Talla ${i.size} ×${i.quantity}`)
+      .join(' | ');
+
+    return {
+      items: orderItems,
+      paymentMethod: method,
+      customerName: `${customer.name} ${customer.lastName}`.trim(),
+      customerEmail: customer.email,
+      customerPhone: customer.phone,
+      shippingCity: customer.city,
+      shippingAddress: customer.address,
+      deliveryMethod,
+      deliveryCost,
+      couponCode: couponApplied ? couponCode : undefined,
+      couponDiscount: couponApplied ? couponDiscount : undefined,
+      isGift: isGift || undefined,
+      giftMessage: isGift && giftMessage.trim() ? giftMessage.trim() : undefined,
+      notes: [
+        sizesNote && `Tallas: ${sizesNote}`,
+        customer.cedula && `Cédula: ${customer.cedula}`,
+        customer.reference && `Ref: ${customer.reference}`,
+        customer.province && `Provincia: ${customer.province}`,
+      ].filter(Boolean).join(' | ') || undefined,
+    };
+  };
+
+  /**
+   * Confirma el pedido (sin registro). Payphone: crea la orden y redirige a la
+   * pasarela. Transferencia: crea la orden y lleva a /checkout/confirmacion/{id},
+   * donde se muestran las cuentas y se puede subir el comprobante.
+   */
+  const handleConfirm = async () => {
+    if (isPending) return;
+    if (missing.length > 0 || !paymentMethod) {
+      sonnerResponse(`Para confirmar falta: ${missing.join(', ')}.`, 'error');
       return;
     }
 
     setIsPending(true);
-
     try {
-      // Save contact data to user profile in background
-      const isAuth = useAuthStore.getState().isAuthenticated;
-      if (isAuth) {
-        axiosInstance.patch(API_ENDPOINTS.USER_ME, {
-          firstName: customer.name,
-          lastName: customer.lastName,
-          phone: customer.phone,
-          cedula: customer.cedula,
-          province: customer.province,
-          city: customer.city,
-          address: customer.address,
-          reference: customer.reference,
-          preferredDeliveryMethod: deliveryMethod,
-        }).catch(() => {}); // fire and forget
-      }
+      saveProfileInBackground();
 
-      // Cada línea del carrito es una variante (color) del producto.
-      const orderItems: OrderItemPayload[] = items.map(toOrderItemPayload);
+      const { data } = await axiosInstance.post(
+        API_ENDPOINTS.CREATE_TRANSACTION,
+        buildPayload(paymentMethod),
+      );
+      const result = data?.data ?? data;
+      const order = result.order;
 
-      const sizesNote = items
-        .filter((i) => i.size)
-        .map((i) => `${i.name}${i.variationName ? ` ${i.variationName}` : ''} — Talla ${i.size} ×${i.quantity}`)
-        .join(' | ');
-
-      const payload = {
-        items: orderItems,
+      // Instantánea para la pantalla de confirmación (el invitado no puede
+      // consultar la orden al servidor).
+      const snapshot = {
+        id: order?.id ?? '',
+        orderNumber: order?.orderNumber,
+        name: customer.name.trim(),
+        email: customer.email.trim(),
+        total: Number(order?.total) || total,
         paymentMethod,
-        customerName: `${customer.name} ${customer.lastName}`.trim(),
-        customerEmail: customer.email,
-        customerPhone: customer.phone,
-        shippingCity: customer.city,
-        shippingAddress: customer.address,
-        deliveryMethod,
-        deliveryCost,
-        couponCode: couponApplied ? couponCode : undefined,
-        couponDiscount: couponApplied ? couponDiscount : undefined,
         isGift: isGift || undefined,
-        giftMessage: isGift && giftMessage.trim() ? giftMessage.trim() : undefined,
-        notes: [
-          sizesNote && `Tallas: ${sizesNote}`,
-          customer.cedula && `Cédula: ${customer.cedula}`,
-          customer.reference && `Ref: ${customer.reference}`,
-          customer.province && `Provincia: ${customer.province}`,
-        ].filter(Boolean).join(' | ') || undefined,
+        giftMessage: isGift ? giftMessage.trim() : undefined,
+        deliveryMode,
       };
 
-      const { data } = await axiosInstance.post(API_ENDPOINTS.CREATE_TRANSACTION, payload);
-      const result = data?.data ?? data;
-
-      // handleSubmit SOLO corre para PAYPHONE (transferencia usa
-      // handleTransferSubmit). La pasarela devuelve payWithCard (paymentUrl)
-      // y/o payWithPayPhone. Si no hay enlace, NO fingir compra exitosa: el
-      // pedido pudo crearse sin poder iniciar el pago con tarjeta.
-      const gatewayUrl = result.paymentUrl || result.payWithPayPhone;
-      if (gatewayUrl) {
+      if (paymentMethod === 'PAYPHONE') {
+        // La pasarela devuelve payWithCard (paymentUrl) y/o payWithPayPhone. Sin
+        // enlace NO se finge una compra exitosa: el pedido pudo crearse sin poder
+        // iniciar el pago con tarjeta.
+        const gatewayUrl = result.paymentUrl || result.payWithPayPhone;
+        if (!gatewayUrl) {
+          throw new Error(
+            'No se pudo iniciar el pago con tarjeta. Vuelve a intentarlo o escríbenos por WhatsApp para completar tu pedido.',
+          );
+        }
+        saveLastOrder(snapshot);
         clearCart();
         window.location.href = gatewayUrl;
-      } else {
-        throw new Error(
-          'No se pudo iniciar el pago con tarjeta. Vuelve a intentarlo o escríbenos por WhatsApp para completar tu pedido.',
-        );
+        return;
       }
+
+      if (!order?.id) {
+        throw new Error('No se pudo registrar el pedido. Inténtalo de nuevo.');
+      }
+      saveLastOrder(snapshot);
+      clearCart();
+      window.location.href = `/checkout/confirmacion/${order.id}?method=TRANSFERENCIA`;
     } catch (error: any) {
       const msg =
         error.response?.data?.message ||
         error.message ||
         'Error al crear la orden';
       sonnerResponse(typeof msg === 'string' ? msg : JSON.stringify(msg), 'error');
-    } finally {
       setIsPending(false);
     }
-  };
-
-  const handleTransferSubmit = async (receiptFile: File) => {
-    setIsPending(true);
-    try {
-      // Save profile in background
-      const isAuth = useAuthStore.getState().isAuthenticated;
-      if (isAuth) {
-        axiosInstance.patch(API_ENDPOINTS.USER_ME, {
-          firstName: customer.name,
-          lastName: customer.lastName,
-          phone: customer.phone,
-          cedula: customer.cedula,
-          province: customer.province,
-          city: customer.city,
-          address: customer.address,
-          reference: customer.reference,
-          preferredDeliveryMethod: deliveryMethod,
-        }).catch(() => {});
-      }
-
-      // Cada línea del carrito es una variante (color) del producto.
-      const orderItems: OrderItemPayload[] = items.map(toOrderItemPayload);
-
-      const sizesNote = items
-        .filter((i) => i.size)
-        .map((i) => `${i.name}${i.variationName ? ` ${i.variationName}` : ''} — Talla ${i.size} ×${i.quantity}`)
-        .join(' | ');
-
-      const payload = {
-        items: orderItems,
-        paymentMethod: 'TRANSFERENCIA',
-        customerName: `${customer.name} ${customer.lastName}`.trim(),
-        customerEmail: customer.email,
-        customerPhone: customer.phone,
-        shippingCity: customer.city,
-        shippingAddress: customer.address,
-        deliveryMethod,
-        deliveryCost,
-        couponCode: couponApplied ? couponCode : undefined,
-        couponDiscount: couponApplied ? couponDiscount : undefined,
-        isGift: isGift || undefined,
-        giftMessage: isGift && giftMessage.trim() ? giftMessage.trim() : undefined,
-        notes: [
-          sizesNote && `Tallas: ${sizesNote}`,
-          customer.cedula && `Cédula: ${customer.cedula}`,
-          customer.reference && `Ref: ${customer.reference}`,
-          customer.province && `Provincia: ${customer.province}`,
-        ].filter(Boolean).join(' | ') || undefined,
-      };
-
-      // 1. Create the order
-      const { data } = await axiosInstance.post(API_ENDPOINTS.CREATE_TRANSACTION, payload);
-      const result = data?.data ?? data;
-      const orderId = result.order?.id;
-
-      // 2. Upload receipt immediately
-      if (orderId && receiptFile) {
-        const fd = new FormData();
-        // Una foto de teléfono pasa fácil los 5 MB que acepta el endpoint.
-        fd.append('receipt', await prepareReceiptUpload(receiptFile));
-        // Quien compra sin sesión no tiene token: el correo del pedido es lo que
-        // le permite al backend confirmar que la orden es suya.
-        fd.append('email', customer.email);
-        await axiosInstance.post(`/payments/${orderId}/upload-receipt`, fd, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-      }
-
-      clearCart();
-      sonnerResponse('¡Orden creada con comprobante!', 'success');
-      window.location.href = `/orden/confirmacion?orderId=${orderId}&method=TRANSFERENCIA`;
-    } catch (error: any) {
-      const msg = error.response?.data?.message || error.message || 'Error al crear la orden';
-      sonnerResponse(typeof msg === 'string' ? msg : JSON.stringify(msg), 'error');
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  const requestSubmit = () => {
-    if (!paymentMethod) {
-      sonnerResponse('Selecciona un método de pago.', 'error');
-      return;
-    }
-    if (!termsAccepted) {
-      sonnerResponse('Debes aceptar los términos y condiciones.', 'error');
-      return;
-    }
-    handleSubmit();
-  };
-
-  const requestTransferSubmit = (file: File) => {
-    if (!termsAccepted) {
-      sonnerResponse('Debes aceptar los términos y condiciones.', 'error');
-      return;
-    }
-    handleTransferSubmit(file);
   };
 
   return {
@@ -482,7 +457,6 @@ export function useCheckoutHook() {
     setPaymentMethod,
     termsAccepted,
     setTermsAccepted,
-    handleNextStep,
     deliveryMode,
     setDeliveryMode,
     isAuthenticated,
@@ -493,7 +467,17 @@ export function useCheckoutHook() {
     savedAddresses,
     selectedAddressId,
     handleSelectAddress,
-    handleSubmit: requestSubmit,
-    handleTransferSubmit: requestTransferSubmit,
+    // Pasos y validación
+    isPickup,
+    shippingPending,
+    freeShippingFrom,
+    freeShippingApplies,
+    deliveryReady,
+    dataReady,
+    dataError,
+    paymentReady,
+    missing,
+    goNext,
+    handleConfirm,
   };
 }

@@ -1,6 +1,6 @@
 ---
 import PublicLayout from '@/layouts/PublicLayout.astro';
-import LegalLayout from '@/app/features/landing/pages/legal/LegalLayout.astro';
+import Ayuda from '@/app/features/landing/components/ayuda/Ayuda.astro';
 import { SITE_FAQ } from '@/app/features/landing/data/faqItems';
 import { breadcrumbJsonLd, faqPageJsonLd } from '@/app/helpers/seoMeta';
 ---
@@ -17,19 +17,5 @@ import { breadcrumbJsonLd, faqPageJsonLd } from '@/app/helpers/seoMeta';
     faqPageJsonLd(SITE_FAQ),
   ]}
 >
-  <LegalLayout
-    eyebrow="Ayuda"
-    title="Preguntas frecuentes"
-    intro="Materiales, colores, envíos en Ecuador, horario de despacho y pagos. Si no está aquí, escríbenos por WhatsApp."
-  >
-    {SITE_FAQ.map((item) => (
-      <>
-        <h2>{item.question}</h2>
-        <p>{item.answer}</p>
-      </>
-    ))}
-    <p>
-      Condiciones de compra en los <a href="/terminos">términos</a>.
-    </p>
-  </LegalLayout>
+  <Ayuda page="faq" />
 </PublicLayout>

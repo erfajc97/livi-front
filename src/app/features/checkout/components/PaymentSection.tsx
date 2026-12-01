@@ -1,58 +1,65 @@
+import { formatCurrency } from '@/app/helpers/formatCurrency';
+import { OptionButton } from './CheckoutStep';
 import type { PaymentMethod } from '../types';
 
 interface PaymentSectionProps {
   selected: PaymentMethod | null;
   onSelect: (method: PaymentMethod) => void;
+  /** Recargo Payphone ya calculado (se muestra al elegir tarjeta). */
+  surcharge: number;
+  termsAccepted: boolean;
+  onTermsChange: (accepted: boolean) => void;
 }
 
-/* Solo el nombre del método: los logos de las tarjetas ya se muestran en el
-   resumen del pedido y acá competían con el texto. */
-const METHODS: { key: PaymentMethod; label: string; icon?: React.ReactNode }[] = [
-  {
-    key: 'PAYPHONE',
-    label: 'Tarjeta débito o crédito',
-  },
-  {
-    key: 'TRANSFERENCIA',
-    label: 'Transferencia bancaria / Depósito',
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-text-muted">
-        <rect x="2" y="4" width="20" height="16" rx="2" />
-        <path d="M2 10h20" />
-      </svg>
-    ),
-  },
-];
-
-export default function PaymentSection({ selected, onSelect }: PaymentSectionProps) {
+/**
+ * Paso 3 · ¿Cómo pagas?: transferencia (los datos de la cuenta salen al
+ * confirmar) o tarjeta por Payphone con 6 % de recargo, más los términos.
+ */
+export default function PaymentSection({
+  selected,
+  onSelect,
+  surcharge,
+  termsAccepted,
+  onTermsChange,
+}: PaymentSectionProps) {
   return (
-    <div className="flex flex-col gap-3">
-      <h2 className="eyebrow mb-1">Método de pago</h2>
-      {selected === 'PAYPHONE' && (
-        <p className="border-l-2 border-accent bg-bg-alt px-3 py-2.5 font-body text-xs text-text-soft">
-          Se aplica un recargo del 6% por procesamiento con tarjeta.
-        </p>
-      )}
-      {selected === 'TRANSFERENCIA' && (
-        <p className="border-l-2 border-border bg-bg-alt px-3 py-2.5 font-body text-xs text-text-soft">
-          Después de confirmar, podrás subir tu comprobante de transferencia.
-        </p>
-      )}
-      {METHODS.map((m) => (
-        <label
-          key={m.key}
-          onClick={() => onSelect(m.key)}
-          className={`flex cursor-pointer items-center justify-between border px-5 py-4 transition-colors ${selected === m.key ? 'border-text bg-bg-alt' : 'border-border hover:border-text'}`}
-        >
-          <div className="flex items-center gap-3">
-            <div className={`flex h-5 w-5 items-center justify-center border transition-colors ${selected === m.key ? 'border-text' : 'border-border'}`}>
-              {selected === m.key && <div className="h-2.5 w-2.5 bg-text" />}
-            </div>
-            {m.icon}
-            <span className="font-body text-sm text-text">{m.label}</span>
-          </div>
-        </label>
-      ))}
+    <div>
+      <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2" role="group" aria-label="Método de pago">
+        <OptionButton
+          pressed={selected === 'TRANSFERENCIA'}
+          title="Transferencia"
+          hint="Pichincha, Guayaquil o Produbanco"
+          onClick={() => onSelect('TRANSFERENCIA')}
+        />
+        <OptionButton
+          pressed={selected === 'PAYPHONE'}
+          title="Tarjeta · Payphone"
+          hint="Recargo del 6 %"
+          onClick={() => onSelect('PAYPHONE')}
+        />
+      </div>
+
+      <p className="font-body text-sm text-text-muted" aria-live="polite">
+        {selected === 'TRANSFERENCIA' && 'Al confirmar te mostramos los datos de la cuenta.'}
+        {selected === 'PAYPHONE' && (surcharge > 0
+          ? `Se suma ${formatCurrency(surcharge)} de recargo.`
+          : 'Se suma el 6 % de recargo por pago con tarjeta.')}
+      </p>
+
+      <label className="mt-4 flex cursor-pointer items-start gap-2.5 font-body text-sm">
+        <input
+          type="checkbox"
+          checked={termsAccepted}
+          onChange={(e) => onTermsChange(e.target.checked)}
+          className="mt-0.5 h-[19px] w-[19px] shrink-0 accent-accent"
+        />
+        <span>
+          Acepto los{' '}
+          <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-accent">términos</a>
+          {' '}y la{' '}
+          <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-accent">política de privacidad</a>.
+        </span>
+      </label>
     </div>
   );
 }

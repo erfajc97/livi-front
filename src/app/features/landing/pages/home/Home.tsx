@@ -1,108 +1,90 @@
+import { useMemo } from 'react';
 import AppProviders from '@/app/providers/AppProviders';
-import { useHomeHook } from '../../hooks/useHomeHook';
-import ProductCarouselSection from '../../components/sections-home/ProductCarouselSection';
-import ProductRankingSection from '../../components/sections-home/ProductRankingSection';
-import BlogCarousel from '@/app/features/blog/components/BlogCarousel';
-import HowItWorksSection from '../../components/sections-home/HowItWorksSection';
-import EditorialBand from '../../components/sections-home/EditorialBand';
-import StoryTallerSection from '../../components/sections-home/StoryTallerSection';
+import { expandByColor } from '@/app/features/product/components/productColors';
+import { useShopCategories, useShopProducts } from '@/app/features/catalog/hooks/useShopProducts';
+import { findCategory, type CategoryLite } from '@/app/features/catalog/lib/categories';
+import type { Product } from '@/app/types/global.types';
+import BestSellersRail from '../../components/sections-home/BestSellersRail';
+import GiftSplit from '../../components/sections-home/GiftSplit';
+import ModelBlock from '../../components/sections-home/ModelBlock';
 import NewsletterSection from '../../components/sections-home/NewsletterSection';
+import CategoryTiles, { type CategoryTile } from '../../components/sections-home/CategoryTiles';
+import BrandStatement from '../../components/sections-home/BrandStatement';
+import CompleteLook from '../../components/sections-home/CompleteLook';
 import InstagramSection from '../../components/sections-home/InstagramSection';
-// Valoraciones: se comentan de momento; quizá más adelante se haga bien.
-// import GoogleReviewsSection from '../../components/sections-home/GoogleReviewsSection';
-// "Explora por categoría" tampoco va en el home: las secciones de producto
-// (Más vendidos, etc.) se pintan desde el admin (Landing Sections).
-// import ExploreCategoriesSection from '../../components/sections-home/ExploreCategoriesSection';
+import { galleryOf } from '../../components/sections-home/homeHelpers';
+
+interface HomeProps {
+  /** Resueltos en el servidor (más vendidos primero) para pintar sin esqueleto. */
+  initialProducts?: Product[];
+  initialCategories?: CategoryLite[];
+}
 
 /**
- * Orden del home según la arquitectura del PDF de dirección creativa:
- * hero (en index.astro) → producto héroe (sección del admin) → editorial →
- * historia · taller → tres pasos → más secciones del admin → blog → newsletter.
+ * Home LIVI (prototipo): portada (en index.astro) → más vendidos → regalo →
+ * modelo destacado → comunidad → mosaicos → frase de marca → completa el look →
+ * Instagram. Todo sale de la API: los más vendidos por `salesCount` real.
  */
-function HomeContent() {
-  const { sections, sectionsLoading } = useHomeHook();
+function HomeContent({ initialProducts, initialCategories }: HomeProps) {
+  const { data: products = [], isLoading } = useShopProducts(initialProducts);
+  const { data: categories = [] } = useShopCategories(initialCategories);
 
-  // Mientras cargan las secciones se pintan los esqueletos con la forma final
-  // del home. Sin esto la página quedaba en blanco y todo saltaba al llegar
-  // la data.
-  if (sectionsLoading) {
-    return (
-      <div className="bg-bg">
-        <ProductCarouselSection title="" products={[]} isLoading num="01" />
-        <EditorialBand />
-        <StoryTallerSection />
-      </div>
-    );
-  }
+  const data = useMemo(() => {
+    const active = products.filter((p) => p.isActive !== false);
+    const pan = findCategory(categories, 'panaleras');
+    const moc = findCategory(categories, 'mochilas');
+    const panProducts = pan ? active.filter((p) => p.categoryId === pan.id) : [];
+    const mocProducts = moc ? active.filter((p) => p.categoryId === moc.id) : [];
 
-  const sorted = [...sections].sort((a, b) => a.order - b.order);
-  const [first, second, ...rest] = sorted;
+    // Más vendidos: tarjetas por color de los productos con más ventas.
+    const rail = expandByColor(active.slice(0, 6)).slice(0, 12);
+
+    const tileOf = (
+      key: CategoryTile['key'],
+      title: string,
+      cat: CategoryLite | undefined,
+      list: Product[],
+    ): CategoryTile | null => {
+      const lead = list[0];
+      const gallery = lead ? galleryOf(lead) : [];
+      const image = gallery[1] ?? gallery[0] ?? cat?.imageUrl ?? null;
+      if (!image) return null;
+      return { key, title, href: `/catalogo/${key}`, image, alt: lead ? `${lead.name}` : title };
+    };
+    const tiles = [
+      tileOf('panaleras', 'Pañaleras', pan, panProducts),
+      tileOf('mochilas', 'Mochilas', moc, mocProducts),
+    ].filter((t): t is CategoryTile => t !== null);
+
+    // Completa el look: la más vendida de cada categoría; si falta una, se
+    // completa con las más vendidas del catálogo.
+    const look = [panProducts[0], mocProducts[0]].filter((p): p is Product => Boolean(p));
+    for (const p of active) {
+      if (look.length >= 2) break;
+      if (!look.some((l) => l.id === p.id)) look.push(p);
+    }
+
+    return { rail, featured: active[0], tiles, look };
+  }, [products, categories]);
 
   return (
     <div className="bg-bg">
-      {/* 01 · Producto héroe — primera sección administrable (p. ej. Más vendidos) */}
-      {first && (
-        <ProductCarouselSection
-          key={first.id}
-          title={first.title}
-          products={first.products}
-          isLoading={sectionsLoading}
-          num="01"
-        />
-      )}
-
-      {/* 02 · Editorial — firma de producto + caballito */}
-      <EditorialBand />
-
-      {/* 03 · Historia · Taller — páginas de marca */}
-      <StoryTallerSection />
-
-      {/* 04 · Tres pasos — cómo funciona la compra */}
-      <HowItWorksSection />
-
-      {/* 05 · Ranking — segunda sección administrable */}
-      {second && (
-        <ProductRankingSection
-          key={second.id}
-          title={second.title}
-          products={second.products}
-          isLoading={sectionsLoading}
-          num="02"
-        />
-      )}
-
-      {/* Secciones extra del admin (3ª en adelante) */}
-      {rest.map((section, index) => (
-        <ProductCarouselSection
-          key={section.id}
-          title={section.title}
-          products={section.products}
-          isLoading={sectionsLoading}
-          showCTA={index === rest.length - 1}
-          num={String(index + 3).padStart(2, '0')}
-        />
-      ))}
-
-      {/* El blog cierra la parte editorial */}
-      <BlogCarousel />
-
-      {/* Valoraciones — comentadas de momento:
-      <GoogleReviewsSection />
-      */}
-
-      {/* Instagram — comunidad (fotos curadas + link al perfil) */}
-      <InstagramSection />
-
-      {/* Newsletter — cierre transversal del home */}
+      {(isLoading || data.rail.length > 0) && <BestSellersRail entries={data.rail} isLoading={isLoading} />}
+      <GiftSplit />
+      {data.featured && <ModelBlock product={data.featured} />}
       <NewsletterSection />
+      <CategoryTiles tiles={data.tiles} />
+      <BrandStatement />
+      <CompleteLook products={data.look} />
+      <InstagramSection />
     </div>
   );
 }
 
-export default function Home() {
+export default function Home(props: HomeProps) {
   return (
     <AppProviders>
-      <HomeContent />
+      <HomeContent {...props} />
     </AppProviders>
   );
 }

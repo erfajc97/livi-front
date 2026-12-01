@@ -1,14 +1,26 @@
 ---
-import PublicLayout from '@/layouts/PublicLayout.astro';
-import CartPageIsland from '@/app/features/cart/CartPageIsland';
+import BaseLayout from '@/layouts/BaseLayout.astro';
 
-export const prerender = false; // el carrito vive en localStorage (cliente)
+export const prerender = false; // depende del Referer de cada visita
+
+// /carrito ya no es una página: vuelve a donde estaba la persona y abre el
+// panel lateral (el Navbar lee ?carrito=1). Sin Referer propio → catálogo.
+const referer = Astro.request.headers.get('referer');
+let target = '/catalogo';
+try {
+  if (referer) {
+    const url = new URL(referer);
+    if (url.host === Astro.url.host && !url.pathname.startsWith('/carrito') && !url.pathname.startsWith('/checkout')) {
+      target = url.pathname + url.search;
+    }
+  }
+} catch {
+  /* referer inválido: se usa el catálogo */
+}
+const sep = target.includes('?') ? '&' : '?';
+return Astro.redirect(`${target}${sep}carrito=1`, 302);
 ---
 
-<PublicLayout
-  title="Carrito — LIVI"
-  description="Revisa tu selección LIVI: todo en stock con envío inmediato."
-  robots="noindex,nofollow"
->
-  <CartPageIsland client:load />
-</PublicLayout>
+<BaseLayout title="Carrito — LIVI" robots="noindex,nofollow">
+  <p>Abriendo tu carrito…</p>
+</BaseLayout>

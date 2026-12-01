@@ -1,19 +1,18 @@
 ---
+// Retorno de Payphone (PAYPHONE_RESPONSE_URL=/orden/confirmacion) y enlaces
+// antiguos con ?orderId=&method=TRANSFERENCIA. La verificación y el diseño son
+// los mismos de /checkout/confirmacion/{orden}.
 export const prerender = false;
 
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import CheckoutHeader from '@/app/features/checkout/components/CheckoutHeader.astro';
 import OrderConfirmationIsland from '@/app/features/order/components/OrderConfirmationIsland';
 ---
 
 <BaseLayout title="Confirmación de orden — LIVI" robots="noindex,nofollow">
-  <div class="flex min-h-screen flex-col bg-bg pt-6">
-    <header class="flex w-full items-center justify-center py-6">
-      <a href="/" aria-label="LIVI — Inicio">
-        <img src="/logo-livi.svg" alt="LIVI" width={543} height={127} class="h-9 w-auto md:h-11" />
-      </a>
-    </header>
-
-    <main class="mx-auto w-full max-w-2xl flex-1 px-6 pb-12 sm:px-6 md:pb-20">
+  <div class="flex min-h-screen flex-col bg-bg">
+    <CheckoutHeader />
+    <main class="mx-auto w-full max-w-7xl flex-1 px-5 md:px-10">
       <OrderConfirmationIsland client:load />
     </main>
   </div>

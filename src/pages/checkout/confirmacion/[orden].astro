@@ -1,0 +1,21 @@
+---
+// /checkout/confirmacion/{orden} — confirmación del pedido (transferencia o
+// tarjeta). {orden} es el id de la orden; los datos salen de lo que el checkout
+// guardó en el navegador o, con sesión, de GET /orders/:id.
+export const prerender = false;
+
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import CheckoutHeader from '@/app/features/checkout/components/CheckoutHeader.astro';
+import OrderConfirmationIsland from '@/app/features/order/components/OrderConfirmationIsland';
+
+const { orden } = Astro.params;
+---
+
+<BaseLayout title="Pedido recibido — LIVI" description="Tu pedido en LIVI" robots="noindex,nofollow">
+  <div class="flex min-h-screen flex-col bg-bg">
+    <CheckoutHeader />
+    <main class="mx-auto w-full max-w-7xl flex-1 px-5 md:px-10">
+      <OrderConfirmationIsland orden={orden} client:load />
+    </main>
+  </div>
+</BaseLayout>

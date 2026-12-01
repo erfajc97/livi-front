@@ -126,6 +126,9 @@ export const GET: APIRoute = async () => {
   const staticPages = [
     home,
     loc('/catalogo', undefined, 'daily', '0.9'),
+    loc('/catalogo/panaleras', undefined, 'daily', '0.8'),
+    loc('/catalogo/mochilas', undefined, 'daily', '0.8'),
+    loc('/regalos', undefined, 'monthly', '0.7'),
     loc('/nuestra-historia', undefined, 'monthly', '0.6'),
     loc('/el-taller', undefined, 'monthly', '0.6'),
     loc('/faq', undefined, 'monthly', '0.5'),

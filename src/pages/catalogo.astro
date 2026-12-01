@@ -4,22 +4,38 @@ export const prerender = false;
 import PublicLayout from '@/layouts/PublicLayout.astro';
 import Catalog from '@/app/features/catalog/Catalog';
 import CatalogProductIndex from '@/app/features/catalog/components/CatalogProductIndex.astro';
+import { fetchCategoryList, categoryKind } from '@/app/features/catalog/lib/categories';
 import { fetchProducts } from '@/app/tanstack-queries/productsQuery';
+
+// URLs heredadas (`?categoria=panaleras` / `?category=<id>`, que generaban los
+// menús) pasan a las rutas limpias /catalogo/panaleras y /catalogo/mochilas.
+const categories = await fetchCategoryList();
+const legacy = Astro.url.searchParams.get('categoria') ?? Astro.url.searchParams.get('category');
+if (legacy) {
+  const norm = legacy.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const byId = /^\d+$/.test(legacy) ? categories.find((c) => c.id === Number(legacy)) : undefined;
+  const kind = byId ? categoryKind(byId.name) : categoryKind(norm);
+  if (kind) {
+    const rest = new URLSearchParams(Astro.url.searchParams);
+    rest.delete('categoria');
+    rest.delete('category');
+    const qs = rest.toString();
+    return Astro.redirect(`/catalogo/${kind}${qs ? `?${qs}` : ''}`, 301);
+  }
+}
 
 const robots = Astro.url.search ? 'noindex,follow' : 'index,follow';
 // El API limita `limit` a 100 — pedir más devuelve 400 y el índice caía al fallback.
-const indexed = await fetchProducts({ limit: 100, page: 1 });
+// Más vendidos primero: es el orden "Destacados" de la tienda.
+const indexed = await fetchProducts({ limit: 100, page: 1, sortBy: 'salesCount', sortOrder: 'DESC' });
 ---
 
 <PublicLayout
   title="Tienda — Pañaleras y mochilas de cuero | LIVI"
-  description="Explora pañaleras, mochilas y accesorios de cuero premium LIVI. Hechos a mano en Ecuador. Envío a todo el país."
+  description="Explora pañaleras y mochilas de cuero premium LIVI. Hechas a mano en Ecuador. Envío a todo el país."
   canonical="/catalogo"
   robots={robots}
 >
-  <div class="bg-bg min-h-screen">
-    <div class="border-t border-border"></div>
-    <Catalog client:load bannerTitle="Tienda" bannerDescription="Explora toda la colección LIVI" />
-    <CatalogProductIndex products={indexed.content} />
-  </div>
+  <Catalog client:load initialProducts={indexed.content} initialCategories={categories} />
+  <CatalogProductIndex products={indexed.content} />
 </PublicLayout>

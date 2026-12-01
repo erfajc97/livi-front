@@ -1,88 +1,80 @@
 import { useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { formatCurrency } from '@/app/helpers/formatCurrency';
-import { colorHex } from '@/app/helpers/colorHex';
 import { productUrl as productUrlHelper } from '@/app/helpers/productUrl';
 import { useCartStore, type CartItem } from '@/app/store/cart/cartStore';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
+import { queryClient } from '@/app/lib/queryClient';
+import { useLowStockThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
 import type { Product } from '@/app/types/global.types';
 import FitImage from '@/app/components/FitImage';
+import { getProductColors, swatchBackground } from './productColors';
 
 interface ProductCardProps {
   product: Product;
+  /** Color con el que arranca la tarjeta (una tarjeta por color). */
+  initialVariantId?: string;
+  /** `false` oculta la etiqueta del admin (bloques "La Olivia", "Completa el look"). */
+  showLabel?: boolean;
 }
 
-interface Format {
-  id: string;
-  name?: string;
-  price: number;
-  imageUrl?: string;
-  colorHex?: string;
-  /** Stock propio del color (si lo lleva). */
-  stock?: number;
-}
+/** Máximo de muestras visibles; el resto se resume en "+n". */
+const MAX_SWATCHES = 6;
 
-export default function ProductCard({ product }: ProductCardProps) {
+function ProductCardInner({ product, initialVariantId, showLabel = true }: ProductCardProps) {
   const addItem = useCartStore((s) => s.addItem);
+  const { data: lowStockThreshold = 3 } = useLowStockThresholdQuery();
 
-  // Galería del producto: [0] principal, [1] hover. La foto del color elegido
-  // (formato) entra cuando el chip seleccionado trae imagen propia.
+  // Galería del producto: [0] principal, [1] hover (cuando el color no trae fotos propias).
   const productImages = (product.images ?? [])
     .map((img: any) => (typeof img === 'string' ? img : img.url))
     .filter(Boolean)
     .filter((url, i, arr) => arr.indexOf(url) === i);
   const productImage = productImages[0] || product.image || product.imageUrl;
 
-  const variants = product.variants ?? [];
-  // Formatos (colores): preferir la lista compacta del backend; si no, derivar
-  // de las variantes cargadas (mock / detalle).
-  const formats: Format[] = (product.formats && product.formats.length
-    ? product.formats
-    : variants.map((v) => ({
-        id: String(v.id),
-        name: v.name,
-        price: Number(v.price),
-        imageUrl: v.images?.[0]?.url,
-        colorHex: v.colorHex,
-        stock: v.availableQuantity,
-      }))
-  )
-    .filter((f) => f.price > 0)
-    .slice();
-
-  // Formato elegido desde la propia card: cambia el precio sin salir de aquí.
-  const [selectedId, setSelectedId] = useState<string | null>(formats[0]?.id ?? null);
-  const selected = formats.find((f) => f.id === selectedId) ?? formats[0] ?? null;
+  // Colores reales (una muestra por color). Cambiar de color cambia foto y
+  // precio aquí mismo, sin salir de la página.
+  const colors = getProductColors(product);
+  const [selectedKey, setSelectedKey] = useState<string | null>(
+    () => (colors.find((c) => c.variantId === initialVariantId) ?? colors[0])?.key ?? null,
+  );
+  const selected = colors.find((c) => c.key === selectedKey) ?? colors[0] ?? null;
 
   // Stock del color elegido si lo lleva; si no, el del producto.
   const stock = Number(selected?.stock ?? product.stock ?? 0);
   const hasStock = stock > 0;
+  // "Últimas N": solo con stock y por debajo del umbral configurado en el admin.
+  const isLowStock = hasStock && stock <= lowStockThreshold;
 
   const discount = product.discount ?? 0;
   const hasDiscount = discount > 0;
   const applyDiscount = (n: number) => (hasDiscount ? n * (1 - discount / 100) : n);
 
-  // Precio del color seleccionado (antes se mostraba el rango del producto).
   const basePrice = Number(selected?.price ?? product.minFormatPrice ?? product.price ?? 0);
   const finalPrice = applyDiscount(basePrice);
 
-  const formatImage = selected?.imageUrl;
-  const displayImage = formatImage || productImage;
-  const hoverImage = formatImage ? undefined : productImages[1];
+  // Foto del color elegido; segunda foto (hover) si existe. Los colores sin
+  // fotos propias caen a la galería del producto.
+  const colorImages = selected?.images ?? [];
+  const displayImage = colorImages[0] || selected?.imageUrl || productImage;
+  const hoverImage = colorImages.length > 1 ? colorImages[1] : colorImages.length === 1 ? undefined : productImages[1];
 
-  // Máximo 4 dots de color; el "+n" indica cuántos más hay (ref. minabaie).
-  const dotFormats = formats.slice(0, 4);
-  const extraFormats = formats.length - dotFormats.length;
+  const visibleColors = colors.slice(0, MAX_SWATCHES);
+  const extraColors = colors.length - visibleColors.length;
 
   const productUrl = productUrlHelper(product);
-  // El "+" abre el detalle ya posicionado en el color elegido aquí.
-  const detailUrl = selected ? `${productUrl}?variant=${selected.id}` : productUrl;
+  // La ficha abre ya posicionada en el color elegido (salvo el primero).
+  const detailUrl =
+    selected && selected.variantId !== colors[0]?.variantId
+      ? `${productUrl}?variant=${selected.variantId}`
+      : productUrl;
 
-  /** Item de carrito del color elegido en la card. */
+  /** Item de carrito del color elegido en la tarjeta. */
   const buildCartItem = (): CartItem | null => {
     if (!selected || basePrice <= 0) return null;
     return {
       productId: product.id,
-      variantId: String(selected.id),
+      variantId: String(selected.variantId),
       name: product.name,
       variationName: selected.name,
       image: displayImage || '',
@@ -95,12 +87,12 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   const handleQuickAdd = () => {
     if (!hasStock) {
-      window.location.href = productUrl;
+      window.location.href = detailUrl;
       return;
     }
     const item = buildCartItem();
     if (!item) {
-      window.location.href = productUrl;
+      window.location.href = detailUrl;
       return;
     }
     addItem(item);
@@ -110,21 +102,21 @@ export default function ProductCard({ product }: ProductCardProps) {
     );
   };
 
+  const imgCls = 'absolute inset-0 h-full w-full';
+
   return (
-    /* Card estilo minabaie: sin contenedor blanco — la foto respira sobre un
-       tile beige y la info va suelta debajo, con dots de color. */
-    <div className="group/card flex h-full flex-col">
-      {/* Imagen — tile beige 4:5; 1ª de galería + 2ª al hover en desktop. */}
-      <div data-card-media className="relative aspect-[4/5] overflow-hidden bg-bg-alt">
-        <a href={productUrl} className="relative block h-full w-full">
+    <article className="group/card flex h-full flex-col">
+      {/* Foto 4:5 sobre #F4F2ED; segunda foto al hover (fundido 400 ms). */}
+      <div data-card-media className="relative aspect-[4/5] overflow-hidden bg-card">
+        <a href={detailUrl} className="absolute inset-0 block" aria-label={`${product.name}${selected?.name ? ` en ${selected.name}` : ''}`}>
           {displayImage ? (
             <>
               <FitImage
                 data-gallery-role="principal"
                 src={displayImage}
-                alt={product.name}
+                alt={`${product.name}${selected?.name ? ` en ${selected.name}` : ''}`}
                 loading="lazy"
-                className="h-full w-full transition-transform duration-500 md:group-hover/card:scale-[1.03]"
+                className={imgCls}
               />
               {hoverImage && (
                 <FitImage
@@ -133,102 +125,110 @@ export default function ProductCard({ product }: ProductCardProps) {
                   alt=""
                   aria-hidden
                   loading="lazy"
-                  className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-300 md:group-hover/card:opacity-100"
+                  className={`${imgCls} pointer-events-none opacity-0 transition-opacity duration-[400ms] ease-livi group-hover/card:opacity-100 motion-reduce:transition-none`}
                 />
               )}
             </>
           ) : (
             <div className="flex h-full w-full items-center justify-center text-text-muted">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="0.75">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="0.75" aria-hidden>
                 <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" />
               </svg>
             </div>
           )}
         </a>
 
-        {/* Etiqueta del admin ("Navidad", "Nuevo"): arriba a la izquierda */}
-        {product.label && (
-          <span className="absolute left-3 top-3 bg-accent px-2.5 py-1 font-body text-[9px] font-medium uppercase tracking-[0.18em] text-bg">
+        {/* Etiqueta del admin ("Navidad", "Nuevo"): texto discreto arriba a la izquierda. */}
+        {showLabel && product.label && (
+          <span className="pointer-events-none absolute left-4 top-3.5 z-[1] font-body text-[11px] font-medium uppercase leading-[1.3] tracking-[0.16em] text-text-muted">
             {product.label}
           </span>
         )}
 
-        {hasDiscount && (
-          <span className={`absolute top-3 bg-accent ${product.label ? 'right-3' : 'left-3'} px-2.5 py-1 font-body text-[9px] font-medium uppercase tracking-[0.18em] text-bg`}>
-            -{discount}%
+        {/* "Últimas N" (stock del color ≤ umbral): burgundy, arriba a la derecha. */}
+        {isLowStock && (
+          <span className="pointer-events-none absolute right-3 top-3 z-[2] bg-accent px-2 py-1.5 font-body text-[10.5px] font-medium uppercase leading-none tracking-[0.14em] text-white">
+            Últimas {stock}
           </span>
         )}
 
-        {/* Añadir al carrito — siempre visible en móvil, al hover en desktop. */}
-        <button
-          type="button"
-          onClick={handleQuickAdd}
-          className="absolute inset-x-0 bottom-0 z-10 bg-accent py-2.5 font-body text-[10px] uppercase tracking-[0.18em] text-bg transition-[background-color,opacity,transform] duration-150 hover:bg-accent-hover sm:translate-y-full sm:opacity-0 sm:group-hover/card:translate-y-0 sm:group-hover/card:opacity-100"
-        >
-          Añadir al carrito
-        </button>
-      </div>
-
-      {/* Info suelta — sin caja */}
-      <div className="flex flex-1 flex-col gap-1 pb-1 pt-3">
-        <a href={productUrl}>
-          {/* Altura mínima de 2 líneas: los nombres largos ya no desalinean
-              los dots de color entre cards vecinas */}
-          <h3 className="line-clamp-2 min-h-[2.6em] font-body text-[13px] font-normal leading-snug tracking-[0.01em] text-text transition-colors group-hover/card:text-accent">
-            {product.name}
-          </h3>
-        </a>
-
-        {/* Precio del color elegido + estado */}
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="font-body text-[12px] tracking-[0.02em] text-text">
-            {hasDiscount && (
-              <span className="mr-1.5 text-text-muted line-through">{formatCurrency(basePrice)}</span>
-            )}
-            {formatCurrency(finalPrice)}
-          </span>
-          <span
-            className={`shrink-0 font-body text-[9px] uppercase tracking-[0.16em] ${
-              hasStock ? 'text-text-muted' : 'text-error'
-            }`}
+        {/* Añadir al carrito: sobre la foto al hover; círculo "+" en móvil. */}
+        <div className="absolute inset-x-3 bottom-3 z-[2] translate-y-1.5 opacity-0 transition-[opacity,transform] duration-[240ms] ease-livi focus-within:translate-y-0 focus-within:opacity-100 group-hover/card:translate-y-0 group-hover/card:opacity-100 motion-reduce:transition-none max-[700px]:inset-x-auto max-[700px]:right-2 max-[700px]:bottom-2 max-[700px]:translate-y-0 max-[700px]:opacity-100">
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            aria-label={
+              hasStock
+                ? `Añadir ${product.name}${selected?.name ? ` ${selected.name}` : ''} al carrito`
+                : `Ver ${product.name}`
+            }
+            className="btn-livi w-full !min-h-[42px] whitespace-nowrap !px-2 !text-[14px] !normal-case !tracking-normal max-[700px]:!h-[38px] max-[700px]:!min-h-[38px] max-[700px]:!w-[38px] max-[700px]:!rounded-full max-[700px]:!p-0 max-[700px]:!text-[22px] max-[700px]:!font-normal"
           >
-            {hasStock ? 'En stock' : 'Sin stock'}
-          </span>
+            <span className="max-[700px]:hidden">{hasStock ? 'Añadir al carrito' : 'Ver producto'}</span>
+            <span aria-hidden className="hidden max-[700px]:inline">+</span>
+          </button>
         </div>
-
-        {/* Dots de color (máx 4 + "+n"): seleccionan y actualizan el precio
-            aquí mismo. `mt-auto` los fija al pie para alinear entre cards. */}
-        {dotFormats.length > 0 && (
-          <div className="mt-auto flex flex-nowrap items-center gap-2 pt-1.5">
-            {dotFormats.map((f) => {
-              const isSelected = selected?.id === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setSelectedId(f.id)}
-                  aria-label={`Color ${f.name ?? 'único'}`}
-                  aria-pressed={isSelected}
-                  title={f.name ?? 'Color'}
-                  className={`h-3.5 w-3.5 rounded-full transition-transform hover:scale-110 ${
-                    isSelected ? 'ring-1 ring-text ring-offset-2 ring-offset-bg' : ''
-                  }`}
-                  style={{ backgroundColor: f.colorHex ?? colorHex(f.name) }}
-                />
-              );
-            })}
-            {extraFormats > 0 && (
-              <a
-                href={detailUrl}
-                aria-label="Ver todos los colores"
-                className="font-body text-[10px] tracking-[0.06em] text-text-muted transition-colors hover:text-text"
-              >
-                +{extraFormats}
-              </a>
-            )}
-          </div>
-        )}
       </div>
-    </div>
+
+      {/* Nombre en fuente de títulos, precio burgundy y muestras de color. */}
+      <h3 className="mt-3.5 text-[19px] [-webkit-text-stroke:0.015em_currentColor]">
+        <a href={detailUrl} className="no-underline">
+          {product.name}
+        </a>
+      </h3>
+
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-body text-[15px] text-accent">
+        {hasDiscount && (
+          <span className="text-text-muted line-through">{formatCurrency(basePrice)}</span>
+        )}
+        <span>{formatCurrency(finalPrice)}</span>
+        {hasDiscount && <span className="text-[12px] tracking-[0.04em]">-{discount}%</span>}
+        {!hasStock && <span className="text-[12px] uppercase tracking-[0.12em] text-text-muted">Sin stock</span>}
+      </div>
+
+      {visibleColors.length > 1 && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-[9px]" role="group" aria-label="Color">
+          {visibleColors.map((c) => {
+            const isSelected = selected?.key === c.key;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setSelectedKey(c.key)}
+                aria-label={c.name ?? 'Color único'}
+                aria-pressed={isSelected}
+                title={c.name ?? 'Color'}
+                className={`relative h-[22px] w-[22px] rounded-full p-0 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)] ${
+                  isSelected ? 'after:absolute after:-inset-1 after:rounded-full after:border after:border-accent after:content-[""]' : ''
+                }`}
+                style={{ background: swatchBackground(c) }}
+              />
+            );
+          })}
+          {extraColors > 0 && (
+            <a
+              href={detailUrl}
+              aria-label="Ver todos los colores"
+              className="font-body text-[12px] tracking-[0.06em] text-text-muted transition-colors hover:text-text"
+            >
+              +{extraColors}
+            </a>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/**
+ * La tarjeta se usa en islands con y sin proveedor (p. ej. carruseles de la
+ * ficha): se envuelve con el cliente singleton, así `useLowStockThresholdQuery`
+ * siempre tiene contexto y comparte caché con el resto de la página.
+ */
+export default function ProductCard(props: ProductCardProps) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ProductCardInner {...props} />
+    </QueryClientProvider>
   );
 }

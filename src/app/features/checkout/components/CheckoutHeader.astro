@@ -1,0 +1,21 @@
+---
+/**
+ * Cabecera mínima del flujo de compra (prototipo `.cohead`): logo, "Compra
+ * segura" y "Seguir comprando". Sin barra de anuncio, navegación, footer ni
+ * sello de WhatsApp: nada que distraiga del pago.
+ */
+---
+
+<header class="border-b border-line bg-grei">
+  <div class="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-4 px-5 md:px-10">
+    <a href="/" class="livi-logo text-accent" style="height:26px" aria-label="LIVI, inicio"></a>
+    <span class="flex items-center gap-1.5 font-body text-sm text-text-muted">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="11" width="16" height="10" rx="1" />
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      </svg>
+      Compra segura
+    </span>
+    <a href="/catalogo" class="lnk font-body text-sm text-ink">Seguir comprando</a>
+  </div>
+</header>

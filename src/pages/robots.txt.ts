@@ -13,6 +13,8 @@ export const GET: APIRoute = () => {
     'Disallow: /checkout/',
     'Disallow: /mi-cuenta',
     'Disallow: /mi-cuenta/',
+    'Disallow: /cuenta',
+    'Disallow: /cuenta/',
     'Disallow: /orden/',
     'Disallow: /confirmacion',
     'Disallow: /confirmacion/',

@@ -1,21 +1,17 @@
 /**
- * Esqueleto de ProductCard — misma geometría (imagen cuadrada + nombre +
- * precio + chips) para que la carga no haga saltar el layout.
+ * Esqueleto de ProductCard — misma geometría (foto 4:5 sobre #F4F2ED + nombre +
+ * precio + muestras de color) para que la carga no haga saltar el layout.
  */
 export default function ProductCardSkeleton() {
   return (
-    <div className="flex h-full animate-pulse flex-col bg-white" aria-hidden="true">
-      {/* Imagen */}
-      <div className="aspect-square w-full bg-bg-alt" />
-
-      {/* Info */}
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-3">
-        <div className="h-3.5 w-4/5 rounded-sm bg-bg-alt" />
-        <div className="h-3 w-2/5 rounded-sm bg-bg-alt" />
-        <div className="mt-1 flex gap-1.5">
-          <div className="h-6 w-12 rounded-sm bg-bg-alt" />
-          <div className="h-6 w-12 rounded-sm bg-bg-alt" />
-        </div>
+    <div className="flex h-full animate-pulse flex-col motion-reduce:animate-none" aria-hidden="true">
+      <div className="aspect-[4/5] w-full bg-card" />
+      <div className="mt-3.5 h-5 w-4/5 bg-card" />
+      <div className="mt-2 h-4 w-2/5 bg-card" />
+      <div className="mt-3 flex gap-[9px]">
+        <div className="h-[22px] w-[22px] rounded-full bg-card" />
+        <div className="h-[22px] w-[22px] rounded-full bg-card" />
+        <div className="h-[22px] w-[22px] rounded-full bg-card" />
       </div>
     </div>
   );

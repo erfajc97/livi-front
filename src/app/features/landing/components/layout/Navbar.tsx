@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AuthModalIsland from '@/app/features/auth/AuthModalIsland';
 import CartDrawer from '@/app/features/cart/components/CartDrawer';
 import { useCartStore } from '@/app/store/cart/cartStore';
@@ -7,179 +7,132 @@ import { useNavbarHook, isLinkActive } from '../../hooks/useNavbarHook';
 import AnnouncementBar from './AnnouncementBar';
 import MobileMenu from './MobileMenu';
 import NavbarSearch from './NavbarSearch';
-import ShopMegaMenu from './ShopMegaMenu';
+import NewsletterPopup from './NewsletterPopup';
+import { ICON_BTN, IconBag, IconMenu, IconSearch, IconUser } from './NavIcons';
+
+const NAV = [
+  { href: '/catalogo/panaleras', label: 'Pañaleras', key: 'panaleras', exact: false },
+  { href: '/catalogo/mochilas', label: 'Mochilas', key: 'mochilas', exact: false },
+  { href: '/catalogo', label: 'Tienda', key: 'tienda', exact: true },
+  { href: '/regalos', label: 'Regalos', key: 'regalos', exact: false },
+  { href: '/nuestra-historia', label: 'Nuestra historia', key: 'historia', exact: false },
+];
 
 /**
- * Navbar LIVI — dirección de arte del PDF:
- * barra de anuncios burgundy, fila principal butter con links mono en
- * mayúsculas a la izquierda, wordmark centrado y BUSCAR / CUENTA /
- * CARRITO (n) a la derecha. "Tienda" abre al hover el mega menú con las
- * categorías, sus marcas y el panel de publicidad del navbar.
- * Tras el scroll (ref. PDF navegación B): sombra mínima y logo reducido;
- * el carrito con piezas se vuelve píldora burgundy.
+ * Cabecera LIVI (prototipo): barra de anuncio burgundy + cabecera greige
+ * sticky de 84 px (62 px en móvil). Escritorio: logo | menú centrado |
+ * buscar · cuenta · carrito. Móvil (<960 px): menú + buscar | logo | carrito.
  */
 export default function Navbar() {
-  const {
-    itemCount,
-    isAuthenticated,
-    authOpen,
-    setAuthOpen,
-    mobileOpen,
-    setMobileOpen,
-    pathname,
-    openDropdown,
-    setOpenDropdown,
-    dropdownRef,
-    handleDropdownEnter,
-    handleDropdownLeave,
-    handleDropdownContentEnter,
-    handleDropdownContentLeave,
-  } = useNavbarHook();
-
-  const [scrolled, setScrolled] = useState(false);
+  const { itemCount, isAuthenticated, authOpen, setAuthOpen, pathname } = useNavbarHook();
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
 
+  // /carrito redirige a la página anterior con ?carrito=1: aquí se abre el
+  // panel lateral y se limpia el parámetro.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 32);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('carrito') === '1') {
+      setDrawerOpen(true);
+      url.searchParams.delete('carrito');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  }, [setDrawerOpen]);
 
-  // `dropdown` marca el link que despliega el mega menú al pasar el mouse.
-  const NAV = [
-    { href: '/catalogo', label: 'Tienda', dropdown: 'tienda' },
-    { href: '/nuestra-historia', label: 'Nuestra Historia', dropdown: null },
-    { href: '/el-taller', label: 'El Taller', dropdown: null },
-  ];
+  const accountClick = () => {
+    if (isAuthenticated) window.location.href = '/cuenta';
+    else setAuthOpen(true);
+  };
 
-  const linkCls = (href: string) =>
-    `font-mono text-[11px] uppercase tracking-[0.18em] transition-colors hover:text-accent ${
-      isLinkActive(href, pathname, href === '/')
-        ? 'text-text underline underline-offset-8 decoration-2'
-        : 'text-text'
-    }`;
+  const cartLabel = itemCount > 0 ? `Abrir carrito, ${itemCount} artículos` : 'Abrir carrito';
+
+  const searchBtn = (extra = '') => (
+    <button type="button" className={`${ICON_BTN} ${extra}`} aria-label="Buscar" onClick={() => setSearchOpen(true)}>
+      <IconSearch />
+    </button>
+  );
 
   return (
     <AppProviders withToaster>
-      <header
-        className={`sticky top-0 z-40 bg-bg text-text transition-shadow duration-300 ${
-          scrolled ? 'shadow-[0_1px_14px_rgba(35,24,21,0.10)]' : ''
-        }`}
-      >
-        {/* Barra burgundy — textos administrables desde el admin */}
-        <AnnouncementBar />
-
-        {/* Fila principal */}
-        <div className="relative border-b border-border">
-          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-6 px-4 py-4 md:grid-cols-[1fr_auto_1fr] md:gap-8 md:px-14 md:py-5">
-            {/* Izquierda: hamburguesa móvil + links desktop */}
-            <div className="flex items-center">
-              <button
-                className="flex items-center gap-2 p-1 font-mono text-[11px] uppercase tracking-[0.18em] md:hidden"
-                onClick={() => setMobileOpen((o) => !o)}
-                aria-label="Menú"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4">
-                  {mobileOpen
-                    ? <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>
-                    : <><path d="M3 7h18" /><path d="M3 17h18" /></>}
-                </svg>
-                <span>Menú</span>
-              </button>
-
-              <nav className="hidden items-center gap-8 md:flex" aria-label="Navegación principal">
-                {NAV.map((l) =>
-                  l.dropdown ? (
-                    // El wrapper mantiene el menú abierto mientras el mouse
-                    // viaja del link al panel (el cierre lleva retardo).
-                    <div
-                      key={l.href}
-                      className="flex items-center"
-                      onMouseEnter={() => handleDropdownEnter(l.dropdown as string)}
-                      onMouseLeave={handleDropdownLeave}
-                    >
-                      <a
-                        href={l.href}
-                        className={linkCls(l.href)}
-                        aria-haspopup="true"
-                        aria-expanded={openDropdown === l.dropdown}
-                        onFocus={() => handleDropdownEnter(l.dropdown as string)}
-                      >
-                        {l.label}
-                      </a>
-                    </div>
-                  ) : (
-                    <a key={l.href} href={l.href} className={linkCls(l.href)}>
-                      {l.label}
-                    </a>
-                  ),
-                )}
-              </nav>
-            </div>
-
-            {/* Centro: wordmark — se reduce tras el scroll (ref. PDF nav B) */}
-            <a href="/" className="justify-self-center text-text" aria-label="LIVI — Inicio">
-              <img
-                src="/logo-livi.svg"
-                alt="LIVI"
-                width={260}
-                height={64}
-                className={`w-auto transition-all duration-300 ${
-                  scrolled ? 'h-6 sm:h-6 md:h-7' : 'h-7 sm:h-8 md:h-9'
-                }`}
-              />
-            </a>
-
-            {/* Derecha: utilidades en mono */}
-            <div className="flex items-center justify-end gap-6 md:gap-7">
-              <NavbarSearch />
-              {isAuthenticated ? (
-                <a href="/mi-cuenta" className="hidden font-mono text-[11px] uppercase tracking-[0.18em] transition-colors hover:text-accent md:block">
-                  Cuenta
-                </a>
-              ) : (
-                <button onClick={() => setAuthOpen(true)} className="hidden font-mono text-[11px] uppercase tracking-[0.18em] transition-colors hover:text-accent md:block">
-                  Cuenta
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Abrir carrito"
-                className={
-                  itemCount > 0
-                    ? 'bg-accent px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.18em] text-bg transition-colors hover:bg-accent-hover'
-                    : 'font-mono text-[11px] uppercase tracking-[0.18em] transition-colors hover:text-accent'
-                }
-              >
-                Carrito ({itemCount})
-              </button>
-            </div>
+      <AnnouncementBar />
+      <header className="sticky top-0 z-40 bg-grei text-ink">
+        <div className="mx-auto grid h-[62px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-[clamp(18px,3.6vw,40px)] min-[960px]:flex min-[960px]:h-[84px] min-[960px]:gap-7">
+          {/* Móvil: menú + buscar */}
+          <div className="flex items-center min-[960px]:hidden">
+            <button type="button" className={ICON_BTN} aria-label="Abrir menú" onClick={() => setMenuOpen(true)}>
+              <IconMenu />
+            </button>
+            {searchBtn()}
           </div>
 
-          {/* Mega menú de Tienda: categorías → marcas + publicidad del navbar */}
-          {openDropdown === 'tienda' && (
-            <ShopMegaMenu
-              dropdownRef={dropdownRef}
-              onClose={() => setOpenDropdown(null)}
-              onMouseEnter={handleDropdownContentEnter}
-              onMouseLeave={handleDropdownContentLeave}
-            />
-          )}
-        </div>
-
-        {/* Menú móvil */}
-        {mobileOpen && (
-          <MobileMenu
-            pathname={pathname}
-            isAuthenticated={isAuthenticated}
-            onAuthOpen={() => setAuthOpen(true)}
-            onClose={() => setMobileOpen(false)}
+          <a
+            href="/"
+            aria-label="LIVI, inicio"
+            className="livi-logo h-[26px] min-[960px]:h-8"
           />
-        )}
+
+          {/* Escritorio: menú centrado */}
+          <nav
+            aria-label="Principal"
+            className="hidden flex-1 flex-nowrap justify-center gap-[clamp(14px,1.8vw,30px)] whitespace-nowrap min-[960px]:flex"
+          >
+            {NAV.map((l) => {
+              const on = isLinkActive(l.href, pathname.split('?')[0], l.exact);
+              return (
+                <a
+                  key={l.key}
+                  href={l.href}
+                  aria-current={on ? 'page' : undefined}
+                  className={`lnk text-[12px] font-medium uppercase leading-[1.2] tracking-[0.15em] ${
+                    on ? 'on text-accent' : ''
+                  } ${l.key === 'tienda' ? 'max-[1080px]:hidden' : ''}`}
+                >
+                  {l.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          {/* Iconos */}
+          <div className="flex items-center justify-end gap-1.5">
+            {searchBtn('max-[959px]:hidden')}
+            <button
+              type="button"
+              className={`${ICON_BTN} max-[959px]:hidden`}
+              aria-label="Cuenta"
+              onClick={accountClick}
+            >
+              <IconUser />
+            </button>
+            <button
+              type="button"
+              className={ICON_BTN}
+              aria-label={cartLabel}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <IconBag />
+              {itemCount > 0 && (
+                <span className="absolute right-0.5 top-1 h-4 min-w-4 rounded-lg bg-accent px-1 text-center font-body text-[10px] font-medium leading-4 text-white">
+                  {itemCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
       </header>
 
+      <MobileMenu
+        open={menuOpen}
+        pathname={pathname}
+        isAuthenticated={isAuthenticated}
+        onAuthOpen={() => setAuthOpen(true)}
+        onClose={closeMenu}
+      />
+      <NavbarSearch open={searchOpen} onClose={closeSearch} />
+      <NewsletterPopup />
       <AuthModalIsland open={authOpen} onClose={() => setAuthOpen(false)} />
       <CartDrawer />
     </AppProviders>

@@ -1,0 +1,67 @@
+---
+/**
+ * Área de Ayuda (prototipo V.ayuda): FAQ + contacto + rastreo en una sola vista.
+ * La comparten /faq, /contacto y /rastrear; solo cambia el título h1 y el ancla
+ * que se destaca. Contenido real del sitio (no se inventan datos).
+ */
+import { SITE_FAQ } from '@/app/features/landing/data/faqItems';
+import TrackForm from './TrackForm';
+
+interface Props {
+  /** Qué ruta la renderiza: define el h1 y qué bloque lleva el h1 de la página. */
+  page?: 'faq' | 'contacto' | 'rastrear';
+}
+const { page = 'faq' } = Astro.props;
+
+const TITLES = {
+  faq: 'Preguntas frecuentes',
+  contacto: 'Contacto',
+  rastrear: 'Rastrear pedido',
+} as const;
+---
+
+<section class="px-6 py-14 md:px-14 md:py-20">
+  <div class="mx-auto grid max-w-[1200px] gap-10 lg:grid-cols-[1fr_2fr] lg:gap-10">
+    <div>
+      <p class="font-heading text-[19px] italic text-text-muted">Ayuda</p>
+      <h1 class="mb-6 mt-2 text-[clamp(30px,3vw,40px)] leading-[1.1] text-text">{TITLES[page]}</h1>
+
+      <div id="contacto" class="mb-[18px] scroll-mt-28 bg-soft p-6">
+        <h2 class="text-xl text-text">Escríbenos</h2>
+        <p class="my-1.5 mt-3 text-[15px] text-text-soft">
+          WhatsApp <a class="underline underline-offset-2 hover:text-accent" href="https://wa.me/593959010268">+593 95 901 0268</a>
+        </p>
+        <p class="my-1.5 text-[15px] text-text-soft">
+          <a class="underline underline-offset-2 hover:text-accent" href="mailto:contacto@livibags.com">contacto@livibags.com</a>
+        </p>
+        <p class="my-1.5 text-[15px] text-text-muted">
+          Todos los días de 08:00 a 24:00 (hora de Ecuador). Los pedidos confirmados hasta las 15:00 salen el mismo día.
+        </p>
+      </div>
+
+      <div id="rastrear" class="mb-[18px] scroll-mt-28 bg-soft p-6">
+        <h2 class="text-xl text-text">Rastrear pedido</h2>
+        <p class="mt-2 text-[15px] text-text-muted">Con el número de guía de Servientrega.</p>
+        <TrackForm client:load />
+      </div>
+    </div>
+
+    <div id="faq" class="scroll-mt-28">
+      <h2 class="mb-4 text-3xl text-text">Preguntas frecuentes</h2>
+      <div>
+        {SITE_FAQ.map((item) => (
+          <details class="faq-item group border-t border-line last:border-b">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-5 py-[18px] font-body text-[13px] uppercase tracking-[0.15em] text-text [&::-webkit-details-marker]:hidden">
+              <span>{item.question}</span>
+              <span aria-hidden="true" class="text-xl leading-none transition-transform duration-200 group-open:rotate-45">+</span>
+            </summary>
+            <p class="max-w-[760px] pb-5 text-text-muted">{item.answer}</p>
+          </details>
+        ))}
+      </div>
+      <p class="mt-6 text-sm text-text-muted">
+        Condiciones de compra en los <a class="underline underline-offset-2 hover:text-accent" href="/terminos">términos</a>.
+      </p>
+    </div>
+  </div>
+</section>

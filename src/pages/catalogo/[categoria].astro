@@ -1,0 +1,43 @@
+---
+export const prerender = false;
+
+import PublicLayout from '@/layouts/PublicLayout.astro';
+import Catalog from '@/app/features/catalog/Catalog';
+import CatalogProductIndex from '@/app/features/catalog/components/CatalogProductIndex.astro';
+import { fetchCategoryList, findCategory, type CategoryKind } from '@/app/features/catalog/lib/categories';
+import { fetchProducts } from '@/app/tanstack-queries/productsQuery';
+
+// /catalogo/panaleras y /catalogo/mochilas; cualquier otro segmento es 404.
+const SECTIONS: Record<string, { kind: CategoryKind; title: string; description: string }> = {
+  panaleras: {
+    kind: 'panaleras',
+    title: 'Pañaleras de cuero | LIVI',
+    description: 'Pañaleras de cuero genuino que no parecen pañaleras, hechas a mano en Ecuador. Envío a todo el país.',
+  },
+  mochilas: {
+    kind: 'mochilas',
+    title: 'Mochilas de cuero | LIVI',
+    description: 'Mochilas de cuero genuino para llevar el día a día con bebé, hechas a mano en Ecuador. Envío a todo el país.',
+  },
+};
+
+const section = SECTIONS[Astro.params.categoria ?? ''];
+if (!section) return Astro.rewrite('/404');
+
+const categories = await fetchCategoryList();
+const category = findCategory(categories, section.kind);
+// Más vendidos primero (orden "Destacados"); la sección se filtra por categoría.
+const all = await fetchProducts({ limit: 100, page: 1, sortBy: 'salesCount', sortOrder: 'DESC' });
+const products = category ? all.content.filter((p) => p.categoryId === category.id) : [];
+const robots = Astro.url.search ? 'noindex,follow' : 'index,follow';
+---
+
+<PublicLayout
+  title={section.title}
+  description={section.description}
+  canonical={`/catalogo/${section.kind}`}
+  robots={robots}
+>
+  <Catalog client:load kind={section.kind} initialProducts={all.content} initialCategories={categories} />
+  <CatalogProductIndex products={products} title={`Índice de ${section.kind === 'panaleras' ? 'pañaleras' : 'mochilas'}`} />
+</PublicLayout>

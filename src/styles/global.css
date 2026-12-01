@@ -15,13 +15,21 @@
   --color-surface-raised:  #FCFBF8;   /* surface elevada */
   --color-butter:          #F5EFC6;   /* butter — acento puntual */
   --color-accent:          #4D0E12;   /* burgundy LIVI — protagonista */
-  --color-accent-hover:    #6B1A20;   /* burgundy más vivo */
+  --color-accent-hover:    #6B1A20;   /* burgundy más vivo (hover de botones) */
+  --color-grei:            #E9E3D7;   /* greige — cabecera y footer */
+  --color-card:            #F4F2ED;   /* fondo de tarjeta / tile de producto */
+  --color-soft:            #F7F5F0;   /* fondo suave (hover de botón claro, paneles) */
+  --color-ink:             #231815;   /* espresso (texto y botones oscuros) */
+  --color-line:            #E4DED3;   /* hairlines del prototipo */
+  --color-ok:              #3F5A3A;   /* verde de confirmación */
+  --color-gold:            #C9A45C;   /* detalle oro */
+  --color-silver:          #C9CBCF;   /* detalle plata */
   --color-sage:            #9EAA8F;   /* sage — protagonista (bloques editoriales) */
   --color-dusty:           #A5BCD6;   /* dusty blue — protagonista */
   --color-negro:           #12100E;   /* negro — soporte */
   --color-text:            #231815;   /* espresso (ink) */
   --color-text-soft:       #4A3F38;   /* cuerpo */
-  --color-text-muted:      #7A6E64;   /* metadata */
+  --color-text-muted:      #6E645C;   /* metadata */
   --color-border:          #E5E0D7;   /* hairlines */
   --color-border-soft:     #EDE9E0;
   --color-border-accent:   #4D0E12;
@@ -34,14 +42,16 @@
   --color-info:            #5F7E9E;   /* dusty blue oscuro */
 
   /* ── Tipografía ────────────────────────────────── */
-  /* Display serif editorial (Adelon → fallback Cormorant Garamond) + Jost. */
-  --font-heading: "Adelon", "Cormorant Garamond Variable", "Cormorant Garamond", serif;
-  --font-display: "Adelon", "Cormorant Garamond Variable", "Cormorant Garamond", serif;
-  --font-body:    "Jost", "DM Sans Variable", "DM Sans", system-ui, sans-serif;
+  /* Adelon (licencia pendiente) → fallback Belleza con trazo; Jost para UI. */
+  --font-heading: "Adelon", "Belleza", Georgia, serif;
+  --font-display: "Adelon", "Belleza", Georgia, serif;
+  --font-body:    "Jost", system-ui, sans-serif;
   --font-mono:    "IBM Plex Mono", ui-monospace, monospace;
 
   /* ── Radios ────────────────────────────────────── */
   --radius-sm: 4px;
+  --ease-livi: cubic-bezier(.22, .61, .36, 1);
+  --header-h: 84px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
@@ -84,7 +94,61 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   font-weight: 400;
   letter-spacing: -0.005em;
-  /* Noir: display serif en caja normal/itálica — sin uppercase forzado. */
+  text-wrap: balance;
+}
+/* Belleza es más fina que Adelon: el trazo la engrosa mientras llega la licencia. */
+h1, h2, h3 {
+  line-height: 1.08;
+  -webkit-text-stroke: 0.018em currentColor;
+}
+html { scroll-padding-top: 110px; }
+body { font: 400 16px/1.6 var(--font-body); color: var(--color-ink); overflow-x: clip; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+/* Componentes LIVI en @layer components: las utilidades de Tailwind los pueden afinar. */
+@layer components {
+/* Botón LIVI: sin radio, mayúsculas, tracking .17em (prototipo). */
+.btn-livi {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 50px; padding: 0 34px; border: 0; border-radius: 0;
+  background: var(--color-accent); color: #fff;
+  font: 500 12.5px/1 var(--font-body); letter-spacing: .17em; text-transform: uppercase;
+  text-decoration: none; cursor: pointer;
+  transition: background .24s var(--ease-livi), transform .12s;
+}
+.btn-livi:hover { background: var(--color-accent-hover); }
+.btn-livi:active { transform: scale(.98); }
+.btn-livi[disabled] { opacity: .4; cursor: not-allowed; }
+.btn-livi--light { background: #fff; color: var(--color-accent); }
+.btn-livi--light:hover { background: var(--color-soft); }
+.btn-livi--full { width: 100%; }
+@media (max-width: 640px) { .btn-livi { min-height: 48px; } }
+
+/* Subrayado animado de enlaces. */
+.lnk {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0 1px; background-repeat: no-repeat; background-position: 0 100%;
+  padding-bottom: 2px; text-decoration: none;
+  transition: background-size .24s var(--ease-livi);
+}
+.lnk:hover, .lnk:focus-visible, .lnk.on { background-size: 100% 1px; }
+
+/* Máscara del logotipo / caballito (se pinta con currentColor). */
+.livi-logo {
+  display: block; flex: none; height: 32px; aspect-ratio: 672/318; background: currentColor;
+  -webkit-mask: url(/brand/logo-livi-mark.png) center/contain no-repeat;
+  mask: url(/brand/logo-livi-mark.png) center/contain no-repeat;
+}
+.livi-logo--full {
+  height: 74px; aspect-ratio: 672/414;
+  -webkit-mask-image: url(/brand/logo-livi.png); mask-image: url(/brand/logo-livi.png);
+}
+.livi-horse {
+  display: inline-block; width: 34px; aspect-ratio: 920/742; background: currentColor;
+  -webkit-mask: url(/brand/caballito.png) center/contain no-repeat;
+  mask: url(/brand/caballito.png) center/contain no-repeat;
+}
+.font-mono-data { font: 400 12.5px/1.6 var(--font-mono); letter-spacing: .06em; }
 }
 
 /* Etiquetas / eyebrows editoriales — DM Sans en versalitas con tracking.
@@ -151,7 +215,7 @@ h1, h2, h3, h4, h5, h6 {
   to   { transform: translateX(0); }
 }
 .cart-drawer-panel {
-  animation: cart-drawer-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cart-drawer-in 260ms cubic-bezier(.22, .61, .36, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .cart-drawer-panel { animation: none; }
@@ -319,12 +383,14 @@ h1, h2, h3, h4, h5, h6 {
 /* ── Barra de promociones: los textos rotan solos (o con las flechas) y cada
       cambio entra deslizándose desde la derecha. ────────────────────────── */
 @keyframes announce-slide {
-  from { opacity: 0; transform: translateX(28px); }
+  from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
 }
 .announce-slide {
-  animation: announce-slide 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: announce-slide 500ms var(--ease-livi);
 }
 @media (prefers-reduced-motion: reduce) {
   .announce-slide { animation: none; }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: .01ms !important; }
 }

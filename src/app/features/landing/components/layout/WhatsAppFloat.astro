@@ -7,8 +7,11 @@
  * (~65px + safe area).
  */
 const WHATSAPP_URL = 'https://wa.me/593959010268?text=' + encodeURIComponent('Hola LIVI, tengo una consulta.');
+// En el checkout no se muestra (prototipo): nada debe distraer del pago.
+const hidden = Astro.url.pathname.startsWith('/checkout');
 ---
 
+{!hidden && (
 <a
   href={WHATSAPP_URL}
   target="_blank"
@@ -35,13 +38,14 @@ const WHATSAPP_URL = 'https://wa.me/593959010268?text=' + encodeURIComponent('Ho
     </svg>
   </span>
 </a>
+)}
 
 <style>
   .lseal {
     position: fixed;
     right: max(10px, env(safe-area-inset-right, 0px));
-    /* Mobile: justo encima de la tab bar (~65px + safe area). */
-    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    /* Sin tab bar móvil: mismo margen que escritorio. */
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     z-index: 50;
     display: block;
     width: 66px;

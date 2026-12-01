@@ -1,0 +1,72 @@
+---
+export const prerender = false;
+
+import PublicLayout from '@/layouts/PublicLayout.astro';
+import CatalogSubnav from '@/app/features/catalog/components/CatalogSubnav';
+import ColorCardGrid from '@/app/features/catalog/components/ColorCardGrid';
+import { fetchProducts } from '@/app/tanstack-queries/productsQuery';
+
+// Los productos reales de la tienda, más vendidos primero.
+const { content } = await fetchProducts({ limit: 100, page: 1, sortBy: 'salesCount', sortOrder: 'DESC' });
+const products = content.filter((p) => p.isActive !== false);
+
+const pane =
+  'flex flex-col items-center justify-center bg-soft p-[clamp(40px,6vw,90px)] text-center';
+---
+
+<PublicLayout
+  title="Regalos LIVI — Pañaleras y mochilas listas para regalar"
+  description="Regala una pieza LIVI en su caja con dust bag, tissue a rayas y tu mensaje escrito a mano. Sin precios dentro y sin costo."
+  canonical="/regalos"
+>
+  <CatalogSubnav active="regalos" />
+
+  {/* Portada partida: copy + foto de Navidad */}
+  <section class="grid min-[961px]:min-h-[520px] min-[961px]:grid-cols-2">
+    <div class={pane}>
+      <p class="mb-2 font-heading text-[19px]">Regalos de Navidad</p>
+      <h1 class="text-[clamp(32px,3.4vw,46px)]">Para quien empieza esta etapa</h1>
+      <p class="mt-[18px] max-w-[420px]">
+        Toda pieza llega en la caja LIVI con dust bag. Marca “Prepararla para regalo” y la enviamos
+        sin precios dentro, con tu mensaje escrito a mano. Sin costo adicional.
+      </p>
+    </div>
+    <div class="min-[961px]:order-last max-[960px]:-order-1">
+      <picture>
+        <source media="(max-width:700px)" srcset="/brand/02-navidad-arbol-m.webp" />
+        <img
+          src="/brand/02-navidad-arbol-d.webp"
+          alt="Pañalera LIVI junto al árbol de Navidad"
+          class="h-full w-full object-cover max-[960px]:aspect-[4/5] max-[960px]:h-auto"
+          fetchpriority="high"
+        />
+      </picture>
+    </div>
+  </section>
+
+  {/* Los productos reales, una tarjeta por color */}
+  <section class="py-[clamp(48px,6vw,88px)]">
+    <div class="mx-auto max-w-[1440px] px-[clamp(18px,3.6vw,40px)]">
+      <ColorCardGrid products={products} client:load />
+    </div>
+  </section>
+
+  {/* Cómo llega */}
+  <section class="grid min-[961px]:min-h-[520px] min-[961px]:grid-cols-2">
+    <div class="max-[960px]:-order-1">
+      <img
+        src="/brand/empaque.webp"
+        alt="Caja LIVI con faja burgundy, tissue a rayas y dust bag"
+        loading="lazy"
+        class="h-full w-full object-cover max-[960px]:aspect-[4/5] max-[960px]:h-auto"
+      />
+    </div>
+    <div class={pane}>
+      <h2>Seis momentos al abrirla</h2>
+      <p class="mt-4 max-w-[420px]">
+        La caja con su faja, el tissue a rayas con el sello del caballito, el dust bag, la pieza con
+        relleno para que llegue con forma y la tarjeta con cuidados y número de pieza.
+      </p>
+    </div>
+  </section>
+</PublicLayout>

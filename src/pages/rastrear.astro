@@ -1,19 +1,12 @@
 ---
-import BaseLayout from '@/layouts/BaseLayout.astro';
-import ShipmentTracker from '@/app/features/order/components/ShipmentTracker';
+import PublicLayout from '@/layouts/PublicLayout.astro';
+import Ayuda from '@/app/features/landing/components/ayuda/Ayuda.astro';
 ---
 
-<BaseLayout title="Rastrear Pedido — LIVI" description="Rastrea el estado de tu envío con Servientrega." robots="noindex,nofollow">
-  <div class="min-h-screen bg-bg flex flex-col pt-[40px]">
-
-    <header class="w-full flex justify-center items-center py-4 mt-6">
-      <a href="/">
-        <img src="/logo-livi.svg" alt="LIVI" class="h-8" />
-      </a>
-    </header>
-
-    <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 md:pb-16">
-      <ShipmentTracker client:load />
-    </main>
-  </div>
-</BaseLayout>
+<PublicLayout
+  title="Rastrear Pedido — LIVI"
+  description="Rastrea el estado de tu envío con Servientrega."
+  robots="noindex,nofollow"
+>
+  <Ayuda page="rastrear" />
+</PublicLayout>

@@ -1,13 +1,35 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useCartStore } from '@/app/store/cart/cartStore';
 import { formatCurrency } from '@/app/helpers/formatCurrency';
-import { useFreeShippingThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
+import {
+  useDeliveryOffsetQuery,
+  useDispatchCutoffQuery,
+  useFreeShippingThresholdQuery,
+} from '@/app/tanstack-queries/settingsQuery';
+import {
+  DEFAULT_DISPATCH_CUTOFF_HOUR,
+  deliveryWindow,
+  dispatchDayOffset,
+} from '@/app/helpers/deliveryWindow';
+
+/** Minutos que faltan para la hora de corte (hora de Ecuador, UTC-5 fijo). */
+function minutesToCutoff(cutoffHour: number, now = new Date()): number {
+  const ec = new Date(now.getTime() - 5 * 3600_000);
+  const current = ec.getUTCHours() * 60 + ec.getUTCMinutes();
+  return Math.max(0, cutoffHour * 60 - current);
+}
+
+const iconClose = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
 
 /**
- * Carrito drawer LIVI (ref. PDF carrito): panel lateral de 440 px que entra
- * desde la derecha en ~260 ms. "Tu carrito", líneas con color y stepper,
- * envoltura de regalo incluida, subtotal con envío calculado en el checkout
- * y CTA burgundy. La página /carrito sigue existiendo como vista completa.
+ * Carrito lateral LIVI (prototipo): panel de 440 px que entra en 260 ms con
+ * el fondo al 62 % de brillo. Barra de envío gratis (umbral del admin),
+ * regalo, "Sale hoy si confirmas en…" y tope por stock en cada línea.
+ * Siempre montado para animar la entrada y la salida.
  */
 export default function CartDrawer() {
   const items = useCartStore((s) => s.items);
@@ -19,184 +41,206 @@ export default function CartDrawer() {
   const giftMessage = useCartStore((s) => s.giftMessage);
   const setGift = useCartStore((s) => s.setGift);
   const { data: freeShippingFrom = 0 } = useFreeShippingThresholdQuery();
+  const { data: cutoffHour = DEFAULT_DISPATCH_CUTOFF_HOUR } = useDispatchCutoffQuery();
+  const { data: offset = 0 } = useDeliveryOffsetQuery();
 
-  const subtotal = items.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  // El carrito vive en localStorage: se pinta tras montar para no romper la hidratación.
+  const [mounted, setMounted] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    if (open) {
-      window.addEventListener('keydown', onKey);
-      document.body.style.overflow = 'hidden';
-    }
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    // Refresca la cuenta atrás cada 30 s mientras está abierto.
+    const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => {
       window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      window.clearInterval(id);
+      document.body.style.overflow = prev;
     };
   }, [open, setOpen]);
 
-  if (!open) return null;
-
   const close = () => setOpen(false);
+  const lines = mounted ? items : [];
+  const subtotal = lines.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  const missing = Math.max(0, freeShippingFrom - subtotal);
+
+  void tick;
+  const shipsToday = dispatchDayOffset(cutoffHour) === 0;
+  const left = minutesToCutoff(cutoffHour);
+  const cutLine = shipsToday
+    ? `Sale hoy si confirmas en ${Math.floor(left / 60)} h ${left % 60} min.`
+    : `Sale mañana. Llega el ${deliveryWindow(offset, cutoffHour)}.`;
 
   return (
-    <div className="fixed inset-0 z-[80]" role="dialog" aria-label="Tu carrito">
-      {/* Overlay */}
-      <div className="absolute inset-0 bg-negro/40" onClick={close} aria-hidden="true" />
-
-      {/* Panel — 440 px, entra desde la derecha */}
-      <aside className="cart-drawer-panel absolute right-0 top-0 flex h-full w-full max-w-[440px] flex-col border-l border-border bg-bg text-text">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-6 py-5">
-          <h2 className="font-heading text-2xl font-normal text-text">Tu carrito</h2>
-          <button onClick={close} aria-label="Cerrar carrito" className="p-1 text-text-muted transition-colors hover:text-text">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+    <>
+      <div
+        className={`fixed inset-0 z-[80] bg-[rgba(20,14,12,.38)] transition-opacity duration-[260ms] ease-livi ${
+          open ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+        onClick={close}
+        aria-hidden="true"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tu carrito"
+        aria-hidden={!open}
+        {...(open ? {} : ({ inert: '' } as object))}
+        className={`fixed bottom-0 right-0 top-0 z-[81] flex w-[min(440px,100%)] flex-col bg-white text-ink transition-transform duration-[260ms] ease-livi ${
+          open ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        <header className="flex items-center justify-between border-b border-line px-[22px] py-4">
+          <h2 className="m-0 font-heading text-2xl">Tu carrito</h2>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Cerrar carrito"
+            className="inline-flex h-10 w-10 items-center justify-center"
+          >
+            {iconClose}
           </button>
-        </div>
+        </header>
 
-        {/* Líneas */}
-        <div className="flex-1 overflow-y-auto px-6">
-          {items.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-              <img src="/caballito-burgundy.png" alt="" width="38" height="31" className="h-[31px] w-[38px] object-contain" aria-hidden="true" />
-              <p className="font-heading text-xl text-text">Tu carrito está vacío</p>
-              <button
-                onClick={close}
-                className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent transition-colors hover:text-text"
-              >
-                Explorar la tienda
-              </button>
+        <div className="flex-1 overflow-y-auto px-[22px] py-1">
+          {lines.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-4 py-10 text-center">
+              <span className="livi-horse text-accent" aria-hidden="true" />
+              <p className="m-0 font-heading text-xl">Tu carrito está vacío</p>
+              <a href="/catalogo" onClick={close} className="btn-livi">Ver la tienda</a>
             </div>
           ) : (
-            items.map((item) => {
-              const plusDisabled = item.maxQty != null && item.quantity >= item.maxQty;
-              return (
-                <div key={item.variantId} className="flex gap-4 border-b border-border py-5">
-                  {/* Thumb */}
-                  <div className="h-24 w-20 shrink-0 overflow-hidden bg-bg-alt">
-                    {item.image ? (
-                      <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
-                    ) : null}
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-body text-sm font-medium leading-snug text-text">{item.name}</h3>
-                      <span className="shrink-0 font-body text-sm text-text">
-                        {formatCurrency(item.price * item.quantity)}
-                      </span>
+            <>
+              {lines.map((item) => {
+                const atMax = item.maxQty != null && item.quantity >= item.maxQty;
+                return (
+                  <div key={item.variantId} className="grid grid-cols-[84px_1fr_auto] gap-3.5 border-b border-line py-[18px]">
+                    <div className="aspect-[4/5] overflow-hidden bg-card">
+                      {item.image && (
+                        <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                      )}
                     </div>
-                    {item.variationName && (
-                      <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.18em] text-text-muted">
-                        Color · {item.variationName}
-                        {item.size ? ` — Talla · ${item.size}` : ''}
-                      </p>
-                    )}
-                    <div className="mt-3 flex items-center justify-between">
-                      <div className="inline-flex items-center border border-border">
+                    <div className="min-w-0">
+                      <div className="font-heading text-[17px] leading-tight">{item.name}</div>
+                      {(item.variationName || item.size) && (
+                        <div className="text-[13px] text-text-muted">
+                          {[item.variationName, item.size].filter(Boolean).join(' / ')}
+                        </div>
+                      )}
+                      <div className="mt-2.5 inline-flex items-center border border-line">
                         <button
+                          type="button"
                           onClick={() => updateQty(item.variantId, item.quantity - 1)}
-                          className="flex h-7 w-7 items-center justify-center text-text-muted transition-colors hover:text-text"
-                          aria-label="Disminuir"
+                          disabled={item.quantity <= 1}
+                          className="h-8 w-8 disabled:opacity-30"
+                          aria-label="Quitar uno"
                         >
                           −
                         </button>
-                        <span className="flex h-7 w-8 select-none items-center justify-center font-body text-xs text-text">
-                          {item.quantity}
-                        </span>
+                        <span className="min-w-6 text-center text-sm">{item.quantity}</span>
                         <button
-                          onClick={() => !plusDisabled && updateQty(item.variantId, item.quantity + 1)}
-                          disabled={plusDisabled}
-                          className="flex h-7 w-7 items-center justify-center text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-30"
-                          aria-label="Aumentar"
+                          type="button"
+                          onClick={() => !atMax && updateQty(item.variantId, item.quantity + 1)}
+                          disabled={atMax}
+                          className="h-8 w-8 disabled:cursor-not-allowed disabled:opacity-30"
+                          aria-label="Agregar uno"
                         >
                           +
                         </button>
                       </div>
+                      {atMax && item.maxQty != null && (
+                        <div className="mt-1.5 text-[13px] text-accent">
+                          Máximo disponible: {item.maxQty} {item.maxQty === 1 ? 'unidad' : 'unidades'}
+                        </div>
+                      )}
                       <button
+                        type="button"
                         onClick={() => removeItem(item.variantId)}
-                        className="font-mono text-[10px] uppercase tracking-[0.20em] text-text-muted underline-offset-2 transition-colors hover:text-text hover:underline"
+                        className="mt-2 block border-0 bg-transparent p-0 text-[13px] text-text-muted underline"
                       >
-                        Quitar
+                        Eliminar
                       </button>
                     </div>
+                    <div className="text-[15px]">{formatCurrency(item.price * item.quantity)}</div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+
+              <div className="mt-[18px] bg-soft px-4 py-3.5">
+                <label className="flex cursor-pointer items-start gap-3 text-left text-[15px]">
+                  <input
+                    type="checkbox"
+                    checked={isGift}
+                    onChange={(e) => setGift(e.target.checked)}
+                    className="mt-[3px] h-[19px] w-[19px] flex-none accent-accent"
+                  />
+                  <span>
+                    Es para regalo
+                    <small className="block text-[13px] text-text-muted">
+                      Sin precios dentro y tu mensaje escrito a mano. Sin costo.
+                    </small>
+                  </span>
+                </label>
+                {isGift && (
+                  <>
+                    <label htmlFor="livi-gift-msg" className="sr-only">Mensaje de regalo</label>
+                    <textarea
+                      id="livi-gift-msg"
+                      value={giftMessage}
+                      onChange={(e) => setGift(true, e.target.value)}
+                      maxLength={180}
+                      placeholder="Tu mensaje (máx. 180 caracteres)"
+                      className="mt-2.5 min-h-[70px] w-full resize-none border border-line bg-white p-2.5 text-[15px] focus:border-accent focus:outline-none"
+                    />
+                  </>
+                )}
+              </div>
+            </>
           )}
         </div>
 
-        {/* Footer del drawer */}
-        {items.length > 0 && (
-          <div className="border-t border-border px-6 py-5">
-            {/* Envío gratis: barra de avance hacia el monto configurado en el admin */}
+        {lines.length > 0 && (
+          <footer className="border-t border-line bg-white px-[22px] pb-5 pt-4">
             {freeShippingFrom > 0 && (
-              <div className="mb-4">
-                <p className="font-body text-xs text-text-soft">
-                  {subtotal >= freeShippingFrom
-                    ? '¡Tienes envío gratis!'
-                    : `Te faltan ${formatCurrency(freeShippingFrom - subtotal)} para el envío gratis`}
-                </p>
-                <div className="mt-2 h-[3px] w-full bg-border">
-                  <div
-                    className="h-full bg-accent transition-[width] duration-300"
+              <div className="mb-3 mt-0.5 text-sm">
+                {missing > 0 ? (
+                  <>Te faltan <b className="font-medium text-accent">{formatCurrency(missing)}</b> para el envío gratis</>
+                ) : (
+                  <b className="font-medium text-accent">Tu envío es gratis</b>
+                )}
+                <i className="mt-2 block h-1 bg-line">
+                  <span
+                    className="block h-full bg-accent transition-[width] duration-[400ms] ease-livi"
                     style={{ width: `${Math.min(100, (subtotal / freeShippingFrom) * 100)}%` }}
                   />
-                </div>
+                </i>
               </div>
             )}
-
-            {/* Regalo: empaque LIVI incluido; con la casilla va sin precios y con tarjeta */}
-            <label className="mb-1 flex cursor-pointer items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={isGift}
-                onChange={(e) => setGift(e.target.checked)}
-                className="h-3.5 w-3.5 shrink-0 accent-[#4D0E12]"
-              />
-              <span className="font-body text-xs text-text-soft">¿Es un regalo? Va sin precios y con tarjeta — empaque LIVI incluido</span>
-            </label>
-            {isGift && (
-              <div className="mb-4 mt-2">
-                <textarea
-                  value={giftMessage}
-                  onChange={(e) => setGift(true, e.target.value)}
-                  maxLength={180}
-                  rows={3}
-                  placeholder="Mensaje para la tarjeta (opcional)"
-                  className="w-full resize-none border border-border bg-bg p-3 font-body text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
-                />
-                <p className="mt-1 text-right font-mono text-[9px] uppercase tracking-[0.2em] text-text-muted">{giftMessage.length}/180</p>
-              </div>
-            )}
-            {!isGift && <div className="mb-3" />}
-
-            <div className="flex items-end justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-[0.20em] text-text">Subtotal</span>
-              <span className="font-heading text-2xl text-accent">{formatCurrency(subtotal)}</span>
+            <div className="mb-3 mt-1 bg-soft px-3 py-2.5 text-[13px]">{cutLine}</div>
+            <div className="flex justify-between py-1 text-[15px]">
+              <span>Subtotal</span>
+              <span>{formatCurrency(subtotal)}</span>
             </div>
-            <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.2em] text-text-muted">
-              Envío calculado en el checkout
-            </p>
-
-            <a
-              href="/checkout"
-              className="mt-4 flex w-full items-center justify-center bg-accent py-4 font-mono text-[11px] uppercase tracking-[0.24em] text-bg transition-colors hover:bg-accent-hover"
-            >
-              Finalizar compra
+            <div className="flex justify-between py-1 text-sm text-text-muted">
+              <span>Envío</span>
+              <span>{freeShippingFrom > 0 && missing === 0 ? 'Gratis' : 'Se calcula en el siguiente paso'}</span>
+            </div>
+            <a href="/checkout" className="btn-livi btn-livi--full mt-2.5">
+              Finalizar compra · {formatCurrency(subtotal)}
             </a>
-            <button
-              onClick={close}
-              className="mt-3 w-full text-center font-body text-xs italic text-text-muted transition-colors hover:text-text"
-            >
-              o seguir viendo la colección
-            </button>
-          </div>
+            <div className="mt-3 text-center">
+              <button type="button" onClick={close} className="lnk text-sm text-accent">
+                Seguir comprando
+              </button>
+            </div>
+          </footer>
         )}
       </aside>
-    </div>
+    </>
   );
 }

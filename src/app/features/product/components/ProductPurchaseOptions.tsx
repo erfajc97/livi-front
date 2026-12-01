@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { formatCurrency } from '@/app/helpers/formatCurrency';
 import { colorHex } from '@/app/helpers/colorHex';
-import TrustIcons from '@/app/components/UI/TrustIcons';
 import { productUrl } from '@/app/helpers/productUrl';
 import { useCartStore } from '@/app/store/cart/cartStore';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
 import { DEFAULT_DISPATCH_CUTOFF_HOUR, deliveryRangeShort, dispatchDateShort } from '@/app/helpers/deliveryWindow';
-import TruckLineIcon from '@/assets/svg/TruckLineIcon';
-import { useDeliveryOffsetQuery, useDispatchCutoffQuery, useLowStockThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
-import PaymentMethodIcons from '@/app/components/PaymentMethodIcons';
+import {
+  useDeliveryOffsetQuery,
+  useDispatchCutoffQuery,
+  useFreeShippingThresholdQuery,
+  useLowStockThresholdQuery,
+} from '@/app/tanstack-queries/settingsQuery';
 import type { Product, ProductVariant } from '@/app/types/global.types';
 import FitImage from '@/app/components/FitImage';
 
@@ -16,24 +18,43 @@ interface ProductPurchaseOptionsProps {
   product: Product;
   selectedVariant?: ProductVariant | null;
   onVariantChange?: (variant: ProductVariant | null) => void;
-  /** Productos "Combina con" (mini carrusel bajo los acordeones, ref. minabaie). */
+  /** Productos "Combina con" (bajo los acordeones). */
   pairsWith?: Product[];
 }
 
 /**
- * Opciones de compra de la ficha LIVI. Las variantes son COLORES del mismo
- * producto y comparten el stock del producto (unidades). El precio puede
- * variar por color (`variant.price`), con fallback al precio del producto.
+ * Panel de compra de la ficha LIVI (ref. prototipo .panel).
+ * Una variante es la COMBINACIÓN color (name) + talla (size): los swatches
+ * eligen color, los botones eligen talla, y juntos resuelven la variante
+ * exacta (su precio, stock y fotos). Si ninguna variante tiene talla, se usa
+ * el catálogo de tallas del producto (product.sizes) como selector suelto; si
+ * tampoco hay, no se muestra talla. Un producto sin variantes se vende igual
+ * con variantId "p-<id>".
  */
-/**
- * Opciones de compra de la ficha LIVI. Una variante es la COMBINACIÓN
- * color (name) + talla (size): los swatches eligen color, los botones eligen
- * talla, y juntos resuelven la variante exacta (su precio y sus fotos).
- * Si ninguna variante tiene talla, se usa el catálogo de tallas del producto
- * (product.sizes) como selector suelto; si tampoco hay, no se muestra talla.
- */
-/** Debajo de este stock se avisa "Últimas N unidades". */
+/** Debajo de este stock se avisa "¡Quedan solo N unidades!". */
 const LOW_STOCK_DEFAULT = 3;
+
+/** Tonos de herraje que pueden venir en el nombre del color ("Espresso / Dorado"). */
+const toneHex = (part: string): string => {
+  const n = part.toLowerCase();
+  if (n.includes('dorad') || n.includes('oro') || n.includes('gold')) return '#C9A45C';
+  if (n.includes('plat') || n.includes('silver')) return '#C9CBCF';
+  return colorHex(part);
+};
+
+/** Fondo del swatch: dos tonos si el nombre trae "Color / Herraje", si no el hex del admin. */
+const swatchBackground = (v: ProductVariant): string => {
+  const parts = (v.name ?? '').split('/').map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    const a = v.colorHex ?? toneHex(parts[0]);
+    const b = toneHex(parts[1]);
+    return `linear-gradient(135deg, ${a} 0 50%, ${b} 50% 100%)`;
+  }
+  return v.colorHex ?? colorHex(v.name);
+};
+
+/** "$200" si es entero; con decimales si no. */
+const money = (n: number) => (Number.isInteger(n) ? `$${n}` : formatCurrency(n));
 
 export default function ProductPurchaseOptions({
   product,
@@ -83,6 +104,9 @@ export default function ProductPurchaseOptions({
   const [hasHydrated, setHasHydrated] = useState(false);
 
   const addItem = useCartStore((s) => s.addItem);
+  const isGift = useCartStore((s) => s.isGift);
+  const giftMessage = useCartStore((s) => s.giftMessage);
+  const setGift = useCartStore((s) => s.setGift);
 
   // Variante resuelta: color + talla exactos; si el combo no existe, el
   // primero del color (mantiene precio/fotos del color aunque falte la talla).
@@ -143,10 +167,12 @@ export default function ProductPurchaseOptions({
     }
   }, [product.id]);
 
-  // Días extra de entrega configurados en el admin (setting opcional).
+  // Ajustes del admin: días extra de entrega, hora de corte, envío gratis y
+  // umbral de stock bajo.
   const { data: deliveryOffset = 0 } = useDeliveryOffsetQuery();
   const { data: cutoffHour = DEFAULT_DISPATCH_CUTOFF_HOUR } = useDispatchCutoffQuery();
   const { data: lowStockThreshold = LOW_STOCK_DEFAULT } = useLowStockThresholdQuery();
+  const { data: freeShippingThreshold = 0 } = useFreeShippingThresholdQuery();
 
   // Number(): los decimales llegan como string desde el backend.
   const basePrice = Number(product.price ?? 0);
@@ -160,15 +186,10 @@ export default function ProductPurchaseOptions({
   const discountedPrice = hasDiscount ? currentPrice * (1 - discount / 100) : currentPrice;
 
   const inStock = stock > 0;
-  // El stock es por color/talla (o del producto si la variante no lo lleva).
-  // Con pocas unidades se avisa con la cantidad REAL (nunca un aviso inventado).
+  // Con pocas unidades se avisa con la cantidad REAL del stock (nunca un aviso
+  // escrito a mano).
+  const isLow = inStock && stock <= lowStockThreshold;
   const colorLabel = selected?.name ? ` en ${selected.name}` : '';
-  const statusLabel = !inStock
-    ? `Agotado${colorLabel}`
-    : stock <= lowStockThreshold
-      ? `¡Quedan solo ${stock} unidades${colorLabel}!`
-      : 'En stock';
-  const statusIsBad = !inStock;
 
   // Producto simple: sin variantes (el admin solo cargó nombre, precio y, a lo
   // sumo, tallas). Se vende igual: la línea del carrito es el producto base
@@ -214,17 +235,10 @@ export default function ProductPurchaseOptions({
     const item = getCartItem();
     if (!item) return;
     addItem(item);
-    // Añadir abre el carrito drawer (ref. PDF carrito): el cliente ve su
-    // pieza entrar sin salir de la ficha. Para pagar: FINALIZAR COMPRA.
+    // Añadir abre el carrito drawer: el cliente ve su pieza entrar sin salir
+    // de la ficha. Para pagar: FINALIZAR COMPRA.
     useCartStore.getState().setDrawerOpen(true);
     sonnerResponse(`${product.name} agregado al carrito.`, 'success');
-  };
-
-  const proceedFastPurchase = () => {
-    const item = getCartItem();
-    if (!item) return;
-    addItem(item);
-    window.location.href = '/checkout';
   };
 
   const sizeMissing = sizes.length > 0 && !selectedSize;
@@ -237,66 +251,91 @@ export default function ProductPurchaseOptions({
     proceedAdd();
   };
 
-  const handleFastPurchase = () => {
-    if (!hasHydrated) { sonnerResponse('Cargando carrito...', 'error'); return; }
-    if (!selected && !isSimpleProduct) { sonnerResponse('Selecciona un color.', 'error'); return; }
-    if (sizeMissing) { sonnerResponse('Selecciona una talla.', 'error'); return; }
-    if (!inStock) { sonnerResponse('No hay stock disponible.', 'error'); return; }
-    proceedFastPurchase();
-  };
+  // Barra fija móvil: visible desde que se abre la ficha y oculta mientras el
+  // botón principal está en pantalla (IntersectionObserver).
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const [showBar, setShowBar] = useState(false);
+  useEffect(() => {
+    const el = addBtnRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setShowBar(!entry.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
-  const handleWhatsapp = () => {
-    const url =
-      typeof window !== 'undefined'
-        ? window.location.href
-        : `https://livibags.com${productUrl(product)}`;
-    const msg = `Hola, me interesa ${product.name} de LIVI: ${url}`;
-    window.open(`https://wa.me/593959010268?text=${encodeURIComponent(msg)}`, '_blank');
-  };
+  // El store de regalo se hidrata desde localStorage tras montar: antes de eso
+  // se pinta apagado para que coincida con el HTML del servidor.
+  const giftOn = hasHydrated && isGift;
+
+  const shippingNote = [
+    freeShippingThreshold > 0 ? `Envío gratis desde ${money(freeShippingThreshold)}.` : null,
+    'Transferencia sin recargo o tarjeta con Payphone.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const addLabel = inStock ? 'Añadir al carrito' : 'Agotado';
 
   return (
-    <div className="flex flex-col gap-3 text-text">
-      {/* Title + precio (ref. PDF ficha) */}
-      <div>
-        <h1 className="font-heading text-3xl font-normal leading-[1.02] tracking-[-0.01em] text-text md:text-4xl">{product.name}</h1>
-        <div className="mt-2 flex items-baseline gap-3">
-          <span className="font-heading text-2xl text-text md:text-3xl">
-            {formatCurrency(discountedPrice)}
+    <div className="text-text">
+      {/* Nombre y precio */}
+      <h1 className="text-[clamp(26px,2.2vw,32px)]">{product.name}</h1>
+      <div className="mb-5 mt-1.5 flex items-baseline gap-3 font-body text-lg font-medium text-accent">
+        <span>{formatCurrency(discountedPrice)}</span>
+        {hasDiscount && (
+          <span className="text-sm font-normal text-text-muted line-through">
+            {formatCurrency(currentPrice)}
           </span>
-          {hasDiscount && (
-            <span className="font-body text-sm text-text-muted line-through">
-              {formatCurrency(currentPrice)}
-            </span>
-          )}
-          <span className={`ml-auto font-mono text-[10px] uppercase tracking-[0.2em] ${statusIsBad ? 'text-error' : 'text-text-muted'}`}>
-            {statusLabel}
-          </span>
-        </div>
-        {product.description && <Description text={product.description} />}
+        )}
       </div>
 
-      {/* Selector de color — puntos redondos (ref. PDF ficha). Se mapean los
-          COLORES únicos (una variante puede repetir color con distinta talla);
-          el hex lo define el admin en la variante y si falta se infiere. */}
+      {/* Línea de stock: En stock / punto que late + "¡Quedan solo N…!" / Agotado */}
+      <div
+        role="status"
+        className={`mb-1.5 inline-flex items-center gap-2.5 text-sm ${
+          isLow ? 'bg-[#F6ECEC] px-3 py-2 font-medium text-accent' : !inStock ? 'text-text-muted' : ''
+        }`}
+      >
+        <span className="relative flex h-2 w-2 shrink-0">
+          {isLow && (
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60 motion-reduce:animate-none" />
+          )}
+          <span
+            className={`relative inline-flex h-2 w-2 rounded-full ${
+              isLow ? 'bg-accent' : inStock ? 'bg-ok' : 'bg-text-muted'
+            }`}
+          />
+        </span>
+        {!inStock
+          ? `Agotado${colorLabel}`
+          : isLow
+            ? `¡Quedan solo ${stock} unidades${colorLabel}!`
+            : 'En stock'}
+      </div>
+
+      {/* Color: nombre (y herraje si el nombre lo trae) + muestras grandes */}
       {colors.length > 0 && (
         <div>
-          <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.24em] text-text-muted">
-            Color{selectedColor ? ` · ${selectedColor}` : ''}
+          <p className="mb-2 mt-4 text-[15px]">
+            Color: <span className="text-text-muted">{selectedColor ?? ''}</span>
           </p>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="mt-2.5 flex flex-wrap items-center gap-[9px] pl-1.5 pt-1.5">
             {colors.map((v) => {
-              const active = selectedColor === (v.name ?? null);
+              const active = labelKey(selectedColor) === labelKey(v.name);
               return (
                 <button
                   key={v.name ?? 'unico'}
+                  type="button"
                   onClick={() => handleSelectColor(v.name ?? '')}
                   title={v.name ?? 'Color'}
                   aria-label={`Color ${v.name ?? 'único'}`}
                   aria-pressed={active}
-                  className={`h-9 w-9 rounded-full border border-border transition-all ${
-                    active ? 'outline outline-2 outline-offset-[3px] outline-accent' : 'hover:scale-110'
+                  className={`relative h-8 w-8 rounded-full p-0 shadow-[inset_0_0_0_1px_rgba(0,0,0,.12)] transition-transform ${
+                    active
+                      ? 'outline outline-1 outline-offset-[5px] outline-accent'
+                      : 'hover:scale-110'
                   }`}
-                  style={{ backgroundColor: v.colorHex ?? colorHex(v.name) }}
+                  style={{ background: swatchBackground(v) }}
                 />
               );
             })}
@@ -304,14 +343,11 @@ export default function ProductPurchaseOptions({
         </div>
       )}
 
-      {/* Selector de talla (ref. minabaie "Size: Full / Midi / Mini"). Con
-          combos reales, la talla que no existe para el color queda apagada. */}
+      {/* Talla en botones (combos reales: la talla que no existe para el color queda apagada) */}
       {sizes.length > 0 && (
         <div>
-          <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.24em] text-text-muted">
-            Talla{selectedSize ? ` · ${selectedSize}` : ''}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <p className="mb-2 mt-4 text-[15px]">Talla</p>
+          <div className="flex flex-wrap gap-2">
             {sizes.map((size) => {
               const active = selectedSize === size;
               const available =
@@ -325,12 +361,12 @@ export default function ProductPurchaseOptions({
                   disabled={!available}
                   onClick={() => setSelectedSize(size)}
                   aria-pressed={active}
-                  className={`min-w-16 border px-5 py-2.5 font-body text-xs tracking-[0.04em] transition-colors ${
+                  className={`min-h-11 min-w-[76px] border px-4 font-body text-[12.5px] font-medium uppercase tracking-[0.14em] transition-colors ${
                     active
-                      ? 'border-text bg-text text-bg'
+                      ? 'border-accent bg-accent text-white'
                       : available
-                        ? 'border-border bg-transparent text-text hover:border-text'
-                        : 'cursor-not-allowed border-border bg-transparent text-text-muted opacity-40 line-through'
+                        ? 'border-line bg-white text-text hover:border-text'
+                        : 'cursor-not-allowed border-line bg-white text-text-muted opacity-40 line-through'
                   }`}
                 >
                   {size}
@@ -341,175 +377,179 @@ export default function ProductPurchaseOptions({
         </div>
       )}
 
-      {/* Entrega — una sola línea editorial, sin caja (ref. minabaie). */}
-      <div className="-mx-4 flex items-center gap-3 border-y border-border px-4 py-3">
-        <span className="commit-icon commit-icon--drive inline-flex h-5 w-5 shrink-0 text-text-soft">
-          <TruckLineIcon size={16} />
-        </span>
-        <p className="font-body text-xs leading-snug text-text-soft">
-          <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-text-muted">
-            Se despacha&nbsp;
-          </span>
-          <span className="text-text">{dispatchDateShort(cutoffHour)}</span>
-          <span className="text-text-muted"> · entrega estimada </span>
-          <span className="text-text">{deliveryRangeShort(deliveryOffset, cutoffHour)}</span>
-        </p>
-      </div>
-
-      <TrustIcons />
-
-      <div data-buybar className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 border-t border-border bg-bg/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+      {/* ÚNICO botón sólido. El WhatsApp lo cubre el sello flotante. */}
+      <div className="mt-[22px]">
         <button
+          ref={addBtnRef}
+          type="button"
           onClick={handleAddToCart}
           disabled={!inStock}
-          className="gold-frame flex w-full items-center justify-center gap-2 bg-accent py-4 font-mono text-[11px] uppercase tracking-[0.24em] text-bg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-[50px] w-full items-center justify-center bg-accent px-8 font-body text-[12.5px] font-medium uppercase tracking-[0.17em] text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {inStock ? 'Añadir al carrito' : 'Agotado'}
+          {addLabel}
         </button>
-        <div className="flex gap-2">
-          <button
-            onClick={handleFastPurchase}
-            disabled={!inStock}
-            className="flex-1 border border-text py-3.5 font-mono text-[11px] uppercase tracking-[0.2em] text-text transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Comprar ahora
-          </button>
-          <button
-            onClick={handleWhatsapp}
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center bg-[#25D366] text-white transition-colors hover:bg-[#1EBE5B]"
-            title="Consultar por WhatsApp"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M11.996 2C6.474 2 2 6.474 2 11.996C2 13.921 2.548 15.717 3.511 17.25L2.146 22.18L7.204 20.852C8.683 21.688 10.297 22.158 11.996 22.158C17.518 22.158 22 17.684 22 12.162C22 6.64 17.518 2.166 11.996 2.166V2ZM17.152 16.315C16.94 16.91 16.1 17.433 15.441 17.545C14.945 17.625 14.284 17.682 11.838 16.669C8.91 15.452 7.027 12.441 6.884 12.253C6.741 12.064 5.72 10.71 5.72 9.31C5.72 7.91 6.442 7.238 6.741 6.93C6.983 6.681 7.404 6.551 7.82 6.551C7.962 6.551 8.089 6.558 8.199 6.564C8.484 6.577 8.627 6.602 8.814 7.051C9.05 7.618 9.623 9.022 9.693 9.172C9.764 9.322 9.851 9.531 9.742 9.742C9.643 9.941 9.551 10.035 9.408 10.203C9.266 10.372 9.13 10.493 8.979 10.672C8.847 10.832 8.694 10.992 8.865 11.282C9.036 11.571 9.625 12.532 10.489 13.303C11.603 14.298 12.51 14.611 12.83 14.743C13.151 14.875 13.34 14.856 13.568 14.613C13.797 14.368 14.441 13.621 14.713 13.313C14.985 13.003 15.241 13.041 15.526 13.144C15.811 13.248 17.324 13.996 17.625 14.145C17.925 14.295 18.125 14.369 18.196 14.494C18.267 14.618 18.267 15.308 17.965 15.939L17.152 16.315Z" />
-            </svg>
-          </button>
-        </div>
       </div>
 
-      {/* Envoltura de regalo (ref. PDF ficha) — el empaque de regalo LIVI
-          viene incluido en cada pedido; se muestra como compromiso, no como add-on. */}
-      <div className="flex items-center gap-3 border border-border px-4 py-3.5">
-        <img src="/caballito-burgundy.png" alt="" width="26" height="21" className="h-[21px] w-[26px] object-contain" aria-hidden />
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-text">
-            Envoltura de regalo LIVI incluida
-          </p>
-          <p className="mt-0.5 font-body text-xs text-text-muted">
-            Caja beige, faja burgundy y tarjeta firmada — sin costo.
-          </p>
-        </div>
+      <p className="mt-2.5 text-sm text-text-muted">{shippingNote}</p>
+      <p className="mt-2 text-sm text-text-muted">
+        Se despacha <span className="text-text">{dispatchDateShort(cutoffHour)}</span> · entrega
+        estimada <span className="text-text">{deliveryRangeShort(deliveryOffset, cutoffHour)}</span>
+      </p>
+
+      {/* ¿Es para alguien especial? — conectada al carrito (setGift / isGift / giftMessage) */}
+      <div className="my-[22px] bg-soft px-5 py-[22px] text-center">
+        <svg className="mx-auto mb-2 h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+          <rect x="3" y="9" width="18" height="12" />
+          <path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1.5S9 9 12 9zm0 0c2-4 6-4 6-1.5S15 9 12 9z" />
+        </svg>
+        <p className="mb-2 text-[15px]">¿Es para alguien especial?</p>
+        <label className="flex cursor-pointer flex-col items-center gap-1.5 text-[15px]">
+          <span className="inline-flex items-center gap-2.5">
+            <input
+              type="checkbox"
+              checked={giftOn}
+              onChange={(e) => setGift(e.target.checked)}
+              className="h-4 w-4 accent-[#4D0E12]"
+            />
+            Prepararla para regalo
+          </span>
+          <small className="text-[13px] text-text-muted">
+            Sin precios dentro y tu mensaje escrito a mano. Sin costo.
+          </small>
+        </label>
+        {giftOn && (
+          <>
+            <label htmlFor="gift-message" className="sr-only">Mensaje de regalo</label>
+            <textarea
+              id="gift-message"
+              maxLength={180}
+              value={giftMessage}
+              onChange={(e) => setGift(true, e.target.value)}
+              placeholder="Tu mensaje (máx. 180 caracteres)"
+              className="mt-3 min-h-[74px] w-full resize-y border border-line bg-white p-2.5 text-[15px] text-text"
+            />
+            <p className="mt-1 text-right text-xs text-text-muted">{giftMessage.length}/180</p>
+          </>
+        )}
       </div>
 
-      {/* Acordeones de la ficha (estilo minabaie, en español):
-          Características y detalles · Usos comunes · Medidas y organización ·
-          Envío y devoluciones (quemado) · Nuestra garantía (quemado). */}
-      <div className="border-t border-border">
-        {product.detailDescription && (
-          <Accordion title="Características y detalles" defaultOpen>
-            <p className="font-body text-sm leading-relaxed text-text-soft">
-              {product.detailDescription}
-            </p>
+      {product.description && <Description text={product.description} />}
+
+      {/* Acordeones (details nativos, ref. .acc) */}
+      <div className="mt-[22px] border-t border-line">
+        {(product.detailDescription || (product.benefits ?? []).length > 0) && (
+          <Accordion title="Características y detalles">
+            {product.detailDescription && <p>{product.detailDescription}</p>}
+            {(product.benefits ?? []).length > 0 && (
+              <ul className="mt-2.5 list-none space-y-1.5 p-0">
+                {(product.benefits ?? []).map((b) => (
+                  <li key={b} className="font-mono text-[12.5px] uppercase leading-relaxed tracking-[0.06em]">
+                    {b}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Accordion>
         )}
         {(product.commonUses ?? []).length > 0 && (
           <Accordion title="Usos comunes">
-            <ul className="flex flex-col gap-2">
+            <ul className="list-disc space-y-1 pl-[18px]">
               {(product.commonUses ?? []).map((u) => (
-                <li key={u} className="font-body text-sm leading-relaxed text-text-soft">
-                  — {u}
-                </li>
+                <li key={u}>{u}</li>
               ))}
             </ul>
           </Accordion>
         )}
-        {(product.benefits ?? []).length > 0 && (
-          <Accordion title="Medidas y organización">
-            <ul className="flex flex-col gap-2">
-              {(product.benefits ?? []).map((b) => (
-                <li key={b} className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-text-soft">
-                  {b}
-                </li>
-              ))}
-            </ul>
-          </Accordion>
-        )}
-        <Accordion title="Envío y devoluciones">
-          <ul className="flex flex-col gap-2">
-            <li className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-text-soft">
-              Envíos a todo Ecuador · Servientrega 24–72 h
-            </li>
-            <li className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-text-soft">
-              El valor del envío se calcula en el checkout
-            </li>
-            <li className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-text-soft">
-              Empaque de regalo LIVI incluido
-            </li>
-            <li className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-text-soft">
-              Cambios dentro de 15 días · pieza sin uso
-            </li>
+        <Accordion title="Qué incluye">
+          {/* TODO(cliente): confirmar el contenido exacto de la caja por producto. */}
+          <ul className="list-disc space-y-1 pl-[18px]">
+            <li>La pieza LIVI en el color elegido</li>
+            <li>Dust bag para guardarla</li>
+            <li>Caja de regalo LIVI</li>
           </ul>
         </Accordion>
+        <Accordion title="Envíos y cambios">
+          {/* TODO(cliente): textos legales definitivos de envíos y cambios. */}
+          <p>
+            Servientrega a Guayaquil cuesta $3 y al resto del país $6,50
+            {freeShippingThreshold > 0 ? `; gratis desde ${money(freeShippingThreshold)}` : ''}. Llega
+            en 24 a 72 h hábiles. También puedes retirar en tienda sin costo de envío. Cambios dentro
+            de 15 días si la pieza llega sin uso.
+          </p>
+        </Accordion>
         <Accordion title="Nuestra garantía">
-          <p className="font-body text-sm leading-relaxed text-text-soft">
-            Cada pieza LIVI pasa por control de calidad en nuestro taller antes
-            de salir. Si llega con un defecto de fabricación, la reparamos o
-            reemplazamos sin costo dentro de los 30 días posteriores a la
-            entrega.
+          {/* TODO(cliente): términos reales de la garantía. */}
+          <p>
+            Cada pieza LIVI pasa por control de calidad en nuestro taller antes de salir. Si llega con
+            un defecto de fabricación, la reparamos o reemplazamos sin costo dentro de los 30 días
+            posteriores a la entrega.
           </p>
         </Accordion>
       </div>
 
-      {/* Combina con — mini carrusel dentro del panel (ref. minabaie "Pairs
-          With"): cards pequeñas con dots y enlace Agregar. */}
-      {pairsWith.length > 0 && <PairsWithRail products={pairsWith} />}
+      {/* Combina con (pairsWith real) */}
+      {pairsWith.length > 0 && <PairsWith products={pairsWith} />}
 
-      {/* Pago — medios aceptados */}
-      <div className="border-t border-border pt-3">
-        <span className="eyebrow">Pago</span>
-        <PaymentMethodIcons className="mt-2" />
+      {/* Barra fija móvil (data-buybar oculta el sello de WhatsApp) */}
+      <div
+        data-buybar
+        aria-hidden={!showBar}
+        className={`fixed inset-x-0 bottom-0 z-[35] flex items-center gap-3.5 border-t border-line bg-white px-[var(--m)] pb-[calc(10px+env(safe-area-inset-bottom,0px))] pt-2.5 transition-transform duration-[260ms] ease-[cubic-bezier(.22,.61,.36,1)] motion-reduce:transition-none min-[960px]:hidden ${
+          showBar ? 'translate-y-0' : 'translate-y-[110%]'
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-heading text-base leading-[1.1]">
+            {product.name}
+            {selected?.name ? ` · ${selected.name}` : ''}
+          </div>
+          <div className="text-sm">
+            {formatCurrency(discountedPrice)}
+            {isLow && <span className="font-medium text-accent"> · quedan {stock}</span>}
+          </div>
+        </div>
+        <button
+          type="button"
+          tabIndex={showBar ? 0 : -1}
+          onClick={handleAddToCart}
+          disabled={!inStock}
+          className="inline-flex min-h-12 min-w-[46%] shrink-0 items-center justify-center whitespace-nowrap bg-accent px-[18px] font-body text-[12.5px] font-medium uppercase tracking-[0.17em] text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {inStock ? 'Añadir' : 'Agotado'}
+        </button>
       </div>
     </div>
   );
 }
 
-/* Acordeón de la ficha — borde fino, título editorial, contenido mono. */
-function Accordion({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+/* Acordeón nativo <details>: "+" que gira a "×" al abrir. */
+function Accordion({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border-b border-border">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between py-3 text-left"
-      >
-        <span className="font-body text-sm font-medium text-text">{title}</span>
-        <span className={`text-text-muted transition-transform ${open ? 'rotate-45' : ''}`} aria-hidden>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 5v14M5 12h14" /></svg>
+    <details className="group border-b border-line">
+      <summary className="flex cursor-pointer list-none items-center justify-between py-[17px] font-body text-[12.5px] font-medium uppercase tracking-[0.15em] [&::-webkit-details-marker]:hidden">
+        {title}
+        <span className="text-xl leading-none transition-transform duration-[240ms] group-open:rotate-45" aria-hidden>
+          +
         </span>
-      </button>
-      {open && <div className="pb-4">{children}</div>}
-    </div>
+      </summary>
+      <div className="pb-4 text-[15px] text-text-muted">{children}</div>
+    </details>
   );
 }
 
-/* Los hex viven en @/app/helpers/colorHex (compartido con las cards). */
-
-/* Descripción con "Ver más" (ref. minabaie "Show More"): se corta a 3 líneas
-   y se despliega en línea. */
+/* Descripción con "Ver más": se corta a 3 líneas y se despliega en línea. */
 function Description({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const isLong = text.length > 140;
   return (
-    <div className="mt-3">
-      <p className={`font-body text-sm leading-relaxed text-text-soft ${!expanded && isLong ? 'line-clamp-3' : ''}`}>
-        {text}
-      </p>
+    <div>
+      <p className={`mb-1 text-[15px] ${!expanded && isLong ? 'line-clamp-3' : ''}`}>{text}</p>
       {isLong && (
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="mt-1.5 border-b border-text pb-0.5 font-body text-xs text-text transition-colors hover:border-accent hover:text-accent"
+          aria-expanded={expanded}
+          className="border-b border-accent pb-0.5 text-[15px] text-accent"
         >
           {expanded ? 'Ver menos' : 'Ver más'}
         </button>
@@ -518,22 +558,16 @@ function Description({ text }: { text: string }) {
   );
 }
 
-/* "Combina con" (Pairs With) — mini carrusel bajo los acordeones, dentro del
-   panel derecho (ref. minabaie). Cards compactas: foto, nombre, color, precio,
-   dots y enlace "Agregar" que hace quick-add del primer color. */
-function PairsWithRail({ products }: { products: Product[] }) {
-  const railRef = useState(() => ({ current: null as HTMLDivElement | null }))[0];
+/* "Combina con": rejilla de 2 columnas (ref. .pairs). Foto, nombre, precio y
+   "Añadir" (quick-add del primer color con precio; si no hay, abre la ficha). */
+function PairsWith({ products }: { products: Product[] }) {
   const addItem = useCartStore((s) => s.addItem);
-
-  const scrollBy = (dir: -1 | 1) => {
-    railRef.current?.scrollBy({ left: dir * 220, behavior: 'smooth' });
-  };
 
   const quickAdd = (p: Product) => {
     const format = (p.formats ?? []).find((f) => f.price > 0);
     const price = Number(format?.price ?? p.minFormatPrice ?? p.price ?? 0);
     if (!format || price <= 0) {
-      window.location.href = `/producto/${p.id}`;
+      window.location.href = productUrl(p);
       return;
     }
     addItem({
@@ -552,76 +586,30 @@ function PairsWithRail({ products }: { products: Product[] }) {
   };
 
   return (
-    <div className="border-t border-border pt-3">
-      <div className="mb-2.5 flex items-center justify-between">
-        <span className="font-body text-sm font-medium text-text">Combina con</span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Anterior"
-            onClick={() => scrollBy(-1)}
-            className="flex h-6 w-6 items-center justify-center text-text-muted transition-colors hover:text-text"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M15 18l-6-6 6-6" /></svg>
-          </button>
-          <button
-            type="button"
-            aria-label="Siguiente"
-            onClick={() => scrollBy(1)}
-            className="flex h-6 w-6 items-center justify-center text-text-muted transition-colors hover:text-text"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M9 6l6 6-6 6" /></svg>
-          </button>
-        </div>
-      </div>
-
-      <div
-        ref={(el) => { railRef.current = el; }}
-        className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {products.map((p) => {
-          const formats = (p.formats ?? []).filter((f) => f.price > 0);
-          const first = formats[0];
+    <div className="mt-7">
+      <h3 className="text-xl">Combina con</h3>
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        {products.slice(0, 4).map((p) => {
+          const first = (p.formats ?? []).filter((f) => f.price > 0)[0];
           const price = Number(first?.price ?? p.minFormatPrice ?? p.price ?? 0);
           const img = first?.imageUrl || p.image || '';
           return (
-            <div key={p.id} className="w-[118px] shrink-0">
-              <a href={`/producto/${p.id}`} className="block aspect-[4/5] overflow-hidden bg-bg-alt">
-                {img && (
-                  <FitImage
-                    src={img}
-                    alt={p.name}
-                    loading="lazy"
-                    className="h-full w-full transition-transform duration-300 hover:scale-[1.03]"
-                  />
-                )}
+            <div key={p.id} className="text-[13px]">
+              <a href={productUrl(p)} className="block aspect-square overflow-hidden bg-card">
+                {img && <FitImage src={img} alt="" loading="lazy" className="h-full w-full" />}
               </a>
-              <a href={`/producto/${p.id}`}>
-                <p className="mt-1.5 line-clamp-1 font-body text-[11px] leading-snug text-text">{p.name}</p>
+              <a href={productUrl(p)} className="mt-2 block font-heading text-[15px] leading-tight no-underline">
+                {p.name}
+                {first?.name ? ` · ${first.name}` : ''}
               </a>
-              {first?.name && (
-                <p className="line-clamp-1 font-body text-[10px] text-text-muted">{first.name}</p>
-              )}
-              <p className="mt-0.5 font-body text-[11px] text-text">{formatCurrency(price)}</p>
-              <div className="mt-1 flex items-center gap-1.5">
-                {formats.slice(0, 4).map((f) => (
-                  <span
-                    key={f.id}
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: f.colorHex ?? colorHex(f.name) }}
-                    title={f.name ?? 'Color'}
-                  />
-                ))}
-                {formats.length > 4 && (
-                  <span className="font-body text-[9px] text-text-muted">+{formats.length - 4}</span>
-                )}
-              </div>
+              <span>{formatCurrency(price)}</span>
+              <br />
               <button
                 type="button"
                 onClick={() => quickAdd(p)}
-                className="mt-1 border-b border-text pb-px font-body text-[11px] text-text transition-colors hover:border-accent hover:text-accent"
+                className="mt-1.5 border border-accent bg-white px-2.5 py-1.5 text-xs text-accent transition-colors hover:bg-soft"
               >
-                Agregar
+                Añadir
               </button>
             </div>
           );

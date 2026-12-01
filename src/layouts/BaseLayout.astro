@@ -1,8 +1,6 @@
 ---
 import '../styles/global.css';
 import { SHARE_DESCRIPTION, SHARE_TITLE, SITE_ORIGIN } from '@/app/helpers/seoMeta';
-import dmSansLatin from '@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url';
-import cormorantItalic from '@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-italic.woff2?url';
 
 interface Props {
   title?: string;
@@ -102,23 +100,18 @@ const ogUpdated = new Date().toISOString();
     <meta name="twitter:image" content={ogImageUrl.href} />
     <meta name="twitter:image:alt" content={shareTitle} />
 
-    <!-- Google exige múltiplos de 48px. /favicon.ico es lo que piden Chrome y
-         los resultados de búsqueda si el <link> falla o está cacheado. -->
+    <!-- Favicon: caballito de marca. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20260912" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=20260912" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png?v=20260912" />
-    <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=20260912" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20260912" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/fav-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/brand/fav-64.png" />
+    <link rel="apple-touch-icon" href="/brand/fav-180.png" />
 
     <!-- Fuentes autohospedadas: sin CSS externo que bloquee el primer paint. -->
-    <link rel="preload" href={dmSansLatin} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={cormorantItalic} as="font" type="font/woff2" crossorigin />
-    <!-- Jost (cuerpo) e IBM Plex Mono (labels técnicos) — Google Fonts. -->
+    <!-- Belleza (títulos, fallback de Adelon), Jost (UI) e IBM Plex Mono (datos) — Google Fonts. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Jost:ital,wght@0,300..700;1,300..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Belleza&family=IBM+Plex+Mono:wght@400;500&family=Jost:ital,wght@0,300..700;1,300..700&display=swap"
       rel="stylesheet"
     />
     {jsonLdPayload.map((block) => (

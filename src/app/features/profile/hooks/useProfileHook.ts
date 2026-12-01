@@ -5,18 +5,18 @@ import type { ProfileTabId } from '../types';
 const VALID_TABS: ProfileTabId[] = ['perfil', 'direcciones', 'pedidos'];
 
 function tabFromHash(): ProfileTabId {
-  if (typeof window === 'undefined') return 'perfil';
+  if (typeof window === 'undefined') return 'pedidos';
   const hash = window.location.hash.replace('#', '') as ProfileTabId;
-  return VALID_TABS.includes(hash) ? hash : 'perfil';
+  return VALID_TABS.includes(hash) ? hash : 'pedidos';
 }
 
 export function useProfileHook() {
-  // La pestaña vive en el hash (#perfil / #direcciones / #pedidos): los enlaces
+  // La pestaña vive en el hash (#pedidos / #perfil / #direcciones): los enlaces
   // del sidebar navegan de forma nativa, el botón atrás del navegador funciona
   // y cada sección tiene URL propia.
-  // OJO: el estado inicial SIEMPRE es 'perfil' (igual que el SSR); el hash se
+  // OJO: el estado inicial SIEMPRE es 'pedidos' (igual que el SSR); el hash se
   // aplica tras montar, si no la hidratación rompe al entrar con #direcciones.
-  const [activeTab, setActiveTabState] = useState<ProfileTabId>('perfil');
+  const [activeTab, setActiveTabState] = useState<ProfileTabId>('pedidos');
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 

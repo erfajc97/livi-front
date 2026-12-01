@@ -1,184 +1,217 @@
 import { formatCurrency } from '@/app/helpers/formatCurrency';
-import { useCartStore, type CartItem } from '@/app/store/cart/cartStore';
-import { lineDeliveryLabel, orderDeliveryLabel, DEFAULT_DISPATCH_CUTOFF_HOUR } from '@/app/helpers/deliveryWindow';
+import { useCartStore } from '@/app/store/cart/cartStore';
+import { orderDeliveryLabel, DEFAULT_DISPATCH_CUTOFF_HOUR } from '@/app/helpers/deliveryWindow';
 import { useDeliveryOffsetQuery, useDispatchCutoffQuery } from '@/app/tanstack-queries/settingsQuery';
+import type { useCheckoutHook } from '../hooks/useCheckoutHook';
+import { CO_FIELD } from './fieldClasses';
+
+type CheckoutData = ReturnType<typeof useCheckoutHook>;
 
 interface CheckoutOrderSummaryProps {
-  items: CartItem[];
-  subtotal: number;
-  deliveryCost: number;
-  total: number;
-  couponCode?: string;
-  couponDiscount?: number;
-  couponFreeShipping?: boolean;
-  couponApplied?: boolean;
-  couponLoading?: boolean;
-  couponMessage?: string;
-  onCouponCodeChange?: (code: string) => void;
-  onApplyCoupon?: () => void;
-  onRemoveCoupon?: () => void;
-  payphoneSurcharge?: number;
+  data: CheckoutData;
 }
 
-export default function CheckoutOrderSummary({
-  items,
-  subtotal,
-  deliveryCost,
-  total,
-  couponCode = '',
-  couponDiscount = 0,
-  couponFreeShipping = false,
-  couponApplied = false,
-  couponLoading = false,
-  couponMessage = '',
-  onCouponCodeChange,
-  onApplyCoupon,
-  onRemoveCoupon,
-  payphoneSurcharge = 0,
-}: CheckoutOrderSummaryProps) {
+/** "Solo quedan N unidades en {color}" — respeta singular. */
+function stockMessage(max: number, color?: string) {
+  const where = color ? ` en ${color}` : '';
+  return max === 1 ? `Solo queda 1 unidad${where}` : `Solo quedan ${max} unidades${where}`;
+}
+
+/**
+ * Resumen del pedido (prototipo `.co aside`): productos con cantidad limitada al
+ * stock del color, regalo, cupón y desglose con el recargo Payphone aparte.
+ * Los montos son una vista previa; el servidor hace el cálculo definitivo.
+ */
+export default function CheckoutOrderSummary({ data }: CheckoutOrderSummaryProps) {
+  const {
+    items, subtotal, couponDiscount, couponCode, couponApplied, couponLoading, couponMessage, couponFreeShipping,
+    setCouponCode, handleApplyCoupon, handleRemoveCoupon, deliveryCost, deliveryMethod, isPickup, shippingPending,
+    freeShippingApplies, freeShippingFrom, payphoneSurcharge, total,
+  } = data;
+
   const removeItem = useCartStore((s) => s.removeItem);
   const updateQty = useCartStore((s) => s.updateQty);
+  const isGift = useCartStore((s) => s.isGift);
+  const giftMessage = useCartStore((s) => s.giftMessage);
+  const setGift = useCartStore((s) => s.setGift);
 
   const { data: deliveryOffset = 0 } = useDeliveryOffsetQuery();
   const { data: cutoffHour = DEFAULT_DISPATCH_CUTOFF_HOUR } = useDispatchCutoffQuery();
 
-  return (
-    <div className="flex flex-col">
-      <h2 className="mb-6 font-heading text-3xl font-normal text-text">Tu pedido</h2>
+  const qty = items.reduce((n, i) => n + i.quantity, 0);
+  const free = couponFreeShipping || freeShippingApplies;
+  const afterDiscount = Math.max(0, subtotal - couponDiscount);
+  const missingForFree = freeShippingFrom > 0 ? Math.max(0, freeShippingFrom - afterDiscount) : 0;
 
-      {/* Cart Items */}
-      <div className="flex flex-col gap-5 mb-8 flex-1">
-        {items.length === 0 ? (
-          <p className="text-sm text-text-muted">No hay productos en tu carrito.</p>
-        ) : (
-          items.map((item) => (
-            <div key={item.variantId} className="flex gap-4 items-center">
-              <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden border border-border bg-bg-alt">
-                <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-start justify-between">
-                  <h3 className="pr-4 font-heading text-base font-normal leading-snug text-text">{item.name}</h3>
-                  <button onClick={() => removeItem(item.variantId)} className="text-text-muted hover:text-error transition-colors" aria-label="Eliminar producto">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                  </button>
-                </div>
-                {item.variationName && (
-                  <div className="mt-1.5 inline-block border border-border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.22em] text-text-muted">
-                    {item.variationName}
-                    {item.size ? ` · Talla ${item.size}` : ''}
+  const shippingValue = shippingPending
+    ? <span className="text-text-muted">Se calcula al elegir tu ciudad</span>
+    : free
+      ? 'Gratis'
+      : !deliveryMethod
+        ? <span className="text-text-muted">—</span>
+        : deliveryCost === 0
+          ? (isPickup ? 'Sin costo' : 'Gratis')
+          : formatCurrency(deliveryCost);
+
+  return (
+    <div>
+      <h2 className="mb-1.5 text-[22px]">Tu pedido ({qty})</h2>
+
+      <ul>
+        {items.map((item) => {
+          const limit = item.maxQty ?? item.stockAvailable;
+          const atLimit = limit != null && item.quantity >= limit;
+          return (
+            <li key={item.variantId} className="grid grid-cols-[64px_1fr_auto] gap-3.5 border-b border-line py-3.5">
+              <img
+                src={item.image}
+                alt={`${item.name}${item.variationName ? ` ${item.variationName}` : ''}`}
+                className="aspect-[4/5] w-16 bg-card object-cover"
+              />
+              <div className="min-w-0">
+                <div className="font-heading text-[17px] leading-tight">{item.name}</div>
+                {(item.variationName || item.size) && (
+                  <div className="font-body text-[13px] text-text-muted">
+                    {[item.variationName, item.size && `Talla ${item.size}`].filter(Boolean).join(' / ')}
                   </div>
                 )}
-                <div className="flex items-center justify-between mt-2">
-                  <div className="flex items-center">
-                    <button type="button" onClick={() => updateQty(item.variantId, item.quantity - 1)} className="flex h-7 w-7 items-center justify-center border border-border text-text-muted transition-colors hover:text-text">−</button>
-                    <span className="flex h-7 w-8 select-none items-center justify-center border-y border-border font-body text-sm text-text">{item.quantity}</span>
-                    <button type="button" disabled={item.maxQty != null && item.quantity >= item.maxQty} onClick={() => updateQty(item.variantId, item.quantity + 1)} className="flex h-7 w-7 items-center justify-center border border-border text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-40">+</button>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="inline-flex items-center border border-line bg-white">
+                    <button
+                      type="button"
+                      aria-label="Quitar uno"
+                      onClick={() => updateQty(item.variantId, item.quantity - 1)}
+                      className="h-8 w-8 text-text-muted transition-colors hover:text-ink"
+                    >
+                      −
+                    </button>
+                    <span className="w-7 text-center font-body text-sm" aria-live="polite">{item.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label="Agregar uno"
+                      disabled={atLimit}
+                      onClick={() => updateQty(item.variantId, item.quantity + 1)}
+                      className="h-8 w-8 text-text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      +
+                    </button>
                   </div>
-                  <p className="font-body text-sm text-text">{formatCurrency(item.price * item.quantity)}</p>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.variantId)}
+                    className="font-body text-[13px] text-text-muted underline underline-offset-2 transition-colors hover:text-accent"
+                  >
+                    Eliminar
+                  </button>
                 </div>
-
-                {/* Cuándo llega esta línea */}
-                <p className="mt-2 flex items-center gap-1.5 font-body text-[11px] text-text-soft">
-                  <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-text-muted" />
-                  {lineDeliveryLabel(deliveryOffset, cutoffHour)}
-                </p>
+                {atLimit && limit != null && (
+                  <p className="mt-1.5 font-body text-[13px] text-accent">{stockMessage(limit, item.variationName)}</p>
+                )}
               </div>
-            </div>
-          ))
-        )}
+              <div className="font-body text-[15px]">{formatCurrency(item.price * item.quantity)}</div>
+            </li>
+          );
+        })}
+      </ul>
 
-        {/* Resumen global de tiempos de entrega */}
-        {items.length > 0 && (
-          <p className="border-t border-border pt-4 font-body text-[12px] leading-relaxed text-text-soft">
-            {orderDeliveryLabel(deliveryOffset, cutoffHour)}
-          </p>
+      {/* Regalo */}
+      <div className="my-4">
+        <label className="flex cursor-pointer items-start gap-3 font-body text-[15px]">
+          <input
+            type="checkbox"
+            checked={isGift}
+            onChange={(e) => setGift(e.target.checked)}
+            className="mt-[3px] h-[19px] w-[19px] shrink-0 accent-accent"
+          />
+          <span>
+            Es para regalo
+            <small className="block text-[13px] text-text-muted">Sin precios dentro y tarjeta escrita a mano.</small>
+          </span>
+        </label>
+        {isGift && (
+          <>
+            <label htmlFor="co-gift-msg" className="sr-only">Mensaje de regalo</label>
+            <textarea
+              id="co-gift-msg"
+              maxLength={180}
+              value={giftMessage}
+              onChange={(e) => setGift(true, e.target.value)}
+              placeholder="Tu mensaje (máx. 180 caracteres)"
+              className={`${CO_FIELD} min-h-[70px] py-2.5`}
+            />
+          </>
         )}
       </div>
 
-      {/* Coupon Input */}
-      {onApplyCoupon && (
-        <div className="mb-6">
-          <p className="eyebrow mb-3">Cupón de descuento</p>
-          {couponApplied ? (
-            <div className="flex items-center justify-between border-l-2 border-success bg-bg-alt px-4 py-3">
-              <div>
-                <span className="font-body text-sm tracking-[0.08em] text-text">{couponCode}</span>
-                <span className="ml-2 font-body text-xs text-success">
-                  {couponFreeShipping ? 'Envío gratis' : `-${formatCurrency(couponDiscount)}`}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onRemoveCoupon}
-                className="font-mono text-[11px] uppercase tracking-[0.22em] text-text-muted transition-colors hover:text-error"
-              >
-                Quitar
-              </button>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <input
-                id="coupon-code"
-                type="text"
-                value={couponCode}
-                onChange={(e) => onCouponCodeChange?.(e.target.value.toUpperCase())}
-                placeholder="Ej: VERANO2026"
-                className="flex-1 border border-border bg-transparent px-4 py-3 font-body text-sm uppercase tracking-[0.08em] text-text placeholder:text-text-muted focus:border-text focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={onApplyCoupon}
-                disabled={couponLoading || !couponCode.trim()}
-                className="bg-text px-6 py-3 font-mono text-[11px] uppercase tracking-[0.22em] text-bg transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {couponLoading ? '...' : 'Aplicar'}
-              </button>
-            </div>
-          )}
-          {couponMessage && !couponApplied && (
-            <p className="mt-1.5 font-body text-xs text-error">{couponMessage}</p>
-          )}
+      {/* Cupón */}
+      {couponApplied ? (
+        <div className="my-3.5 flex items-center justify-between gap-3 border border-line bg-white px-3 py-2.5 font-body text-sm">
+          <span>
+            Cupón <b className="font-medium">{couponCode.toUpperCase()}</b>
+            <span className="ml-2 text-ok">{couponFreeShipping ? 'Envío gratis' : `−${formatCurrency(couponDiscount)}`}</span>
+          </span>
+          <button type="button" onClick={handleRemoveCoupon} className="text-[13px] text-text-muted underline underline-offset-2 hover:text-accent">
+            Quitar
+          </button>
         </div>
+      ) : (
+        <form
+          className="my-3.5 flex gap-2"
+          onSubmit={(e) => { e.preventDefault(); handleApplyCoupon(); }}
+        >
+          <label htmlFor="co-coupon" className="sr-only">Cupón</label>
+          <input
+            id="co-coupon"
+            type="text"
+            value={couponCode}
+            onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+            placeholder="Cupón"
+            className="min-h-11 min-w-0 flex-1 border border-line bg-white px-3 font-body text-[15px] uppercase text-ink placeholder:normal-case focus:border-accent focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={couponLoading || !couponCode.trim()}
+            className="border border-accent bg-transparent px-4 font-body text-[13px] uppercase tracking-[0.1em] text-accent transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {couponLoading ? '…' : 'Aplicar'}
+          </button>
+        </form>
+      )}
+      {couponMessage && !couponApplied && (
+        <p className="-mt-1.5 mb-3 font-body text-[13px] text-accent" role="alert">{couponMessage}</p>
       )}
 
-      <div className="flex flex-col gap-4 font-body text-sm">
-        <div className="h-px w-full bg-border" />
-
-        <div className="flex justify-between items-center text-text">
-          <span>Subtotal</span>
-          <span>{formatCurrency(subtotal)}</span>
-        </div>
-
+      {/* Desglose */}
+      <dl className="font-body text-[15px]">
+        <Row label="Subtotal" value={formatCurrency(subtotal)} />
         {couponDiscount > 0 && (
-          <div className="flex justify-between items-center text-success">
-            <span>Descuento cupón</span>
-            <span>-{formatCurrency(couponDiscount)}</span>
-          </div>
+          <Row label={`Cupón ${couponCode.toUpperCase()}`} value={`−${formatCurrency(couponDiscount)}`} tone="ok" />
         )}
-
-        <div className="flex justify-between items-center text-text">
-          <span>{couponFreeShipping ? 'Envío (gratis)' : 'Envío'}</span>
-          <span>{couponFreeShipping ? formatCurrency(0) : formatCurrency(deliveryCost)}</span>
+        <Row label="Envío" value={shippingValue} />
+        {payphoneSurcharge > 0 && <Row label="Recargo tarjeta 6 %" value={formatCurrency(payphoneSurcharge)} />}
+        <div className="flex justify-between py-2.5 pb-3 text-lg font-medium">
+          <dt>Total</dt>
+          <dd>{formatCurrency(total)}</dd>
         </div>
+      </dl>
 
-        {payphoneSurcharge > 0 && (
-          <div className="flex justify-between items-center text-text-muted">
-            <span>Recargo Payphone (6%)</span>
-            <span>{formatCurrency(payphoneSurcharge)}</span>
-          </div>
-        )}
+      {!isPickup && !free && missingForFree > 0 && (
+        <p className="font-body text-[13px] text-text-muted">
+          Te faltan {formatCurrency(missingForFree)} para el envío gratis.
+        </p>
+      )}
+      {!isPickup && items.length > 0 && (
+        <p className="mt-1 font-body text-[13px] text-text-muted">{orderDeliveryLabel(deliveryOffset, cutoffHour)}</p>
+      )}
+    </div>
+  );
+}
 
-        <div className="mt-2 h-px w-full bg-border" />
-
-        <div className="mt-2 flex items-center justify-between text-text">
-          <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-text-muted">Total</span>
-          <span className="font-heading text-2xl">{formatCurrency(total)}</span>
-        </div>
-      </div>
+function Row({ label, value, tone }: { label: string; value: React.ReactNode; tone?: 'ok' }) {
+  return (
+    <div className={`flex justify-between gap-4 py-1 ${tone === 'ok' ? 'text-ok' : ''}`}>
+      <dt>{label}</dt>
+      <dd className="text-right">{value}</dd>
     </div>
   );
 }

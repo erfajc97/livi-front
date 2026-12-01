@@ -1,7 +1,8 @@
 import AppProviders from '@/app/providers/AppProviders';
 import { Component } from 'react';
 import { useProfileHook } from './hooks/useProfileHook';
-import ProfileSidebar from './components/ProfileSidebar';
+import AccountTabs from './components/AccountTabs';
+import { PROFILE_TABS } from './data';
 import OrdersTab from './components/OrdersTab';
 import ProfileTab from './components/ProfileTab';
 import AddressesTab from './components/AddressesTab';
@@ -37,37 +38,24 @@ class TabErrorBoundary extends Component<{ children: React.ReactNode }, { failed
   }
 }
 
-function ProfileContent() {
+/** Pedidos, datos y direcciones de quien ya inició sesión (/cuenta). */
+export function ProfileContent() {
   const { activeTab, setActiveTab, user } = useProfileHook();
   const ActiveComponent = TAB_CONTENT[activeTab];
 
   return (
-    <div className="min-h-screen bg-bg">
-      {/* Header */}
-      <div className="border-b border-border">
-        <div className="mx-auto max-w-6xl px-6 py-8 md:px-8">
-          <span className="eyebrow">— Mi cuenta</span>
-          <h1 className="mt-2 font-heading text-3xl font-normal leading-none tracking-[-0.01em] text-text md:text-4xl">
-            {user?.name ?? 'Hola'}
-          </h1>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-3xl px-5 pb-28 pt-14 md:px-10">
+      <h1 className="text-[40px]">Tu cuenta</h1>
+      <p className="mt-3 font-body text-text-muted">
+        {user?.name ? `Hola, ${user.name}. ` : ''}Tus pedidos y tus datos de entrega.
+      </p>
 
-      {/* Layout: sidebar + content */}
-      <div className="mx-auto max-w-6xl px-6 py-10 md:px-8">
-        <div className="flex flex-col gap-10 md:flex-row md:gap-14">
-          {/* Sidebar */}
-          <aside className="md:w-56 shrink-0">
-            <ProfileSidebar activeTab={activeTab} onTabChange={setActiveTab} />
-          </aside>
+      <AccountTabs tabs={PROFILE_TABS} active={activeTab} onChange={setActiveTab} prefix="perfil" label="Tu cuenta" />
 
-          {/* Content */}
-          <main className="flex-1 min-w-0">
-            <TabErrorBoundary key={activeTab}>
-              <ActiveComponent />
-            </TabErrorBoundary>
-          </main>
-        </div>
+      <div role="tabpanel" id={`panel-perfil-${activeTab}`} aria-labelledby={`tab-perfil-${activeTab}`}>
+        <TabErrorBoundary key={activeTab}>
+          <ActiveComponent />
+        </TabErrorBoundary>
       </div>
     </div>
   );

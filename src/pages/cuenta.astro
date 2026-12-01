@@ -1,0 +1,8 @@
+---
+import PublicLayout from '@/layouts/PublicLayout.astro';
+import Account from '@/app/features/profile/Account';
+---
+
+<PublicLayout title="Tu cuenta — LIVI" description="Ingresa o crea tu cuenta para ver tus pedidos y guardar tu dirección." robots="noindex,nofollow">
+  <Account client:load />
+</PublicLayout>

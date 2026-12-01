@@ -3,8 +3,6 @@ export const prerender = false;
 
 import PublicLayout from '@/layouts/PublicLayout.astro';
 import { fetchProducts, fetchProductById } from '@/app/tanstack-queries/productsQuery';
-import axiosInstance from '@/app/config/axiosConfig';
-import { API_ENDPOINTS } from '@/app/api/endpoints';
 import { productUrl } from '@/app/helpers/productUrl';
 import {
   breadcrumbJsonLd,
@@ -14,7 +12,7 @@ import {
 } from '@/app/helpers/seoMeta';
 import { productShareImagePath } from '@/app/helpers/ogCard';
 import ProductDetailIsland from '@/app/features/product/components/ProductDetailIsland';
-import ProductEditorial from '@/app/features/product/components/ProductEditorial.astro';
+import { PRODUCT_FAQ } from '@/app/features/landing/data/faqItems';
 import ExploreCategoriesCarousel from '@/app/features/product/components/ExploreCategoriesCarousel';
 import InstagramSection from '@/app/features/landing/components/sections-home/InstagramSection';
 
@@ -53,25 +51,8 @@ if (relatedProducts.length === 0) {
     .filter((p) => p.id !== product.id);
 }
 
-// Categoría del producto para el breadcrumb (ref. PDF ficha: TIENDA / PAÑALERAS)
-let categoryName = '';
-let categoryHref = '/catalogo';
-try {
-  const { data } = await axiosInstance.get(API_ENDPOINTS.CATEGORIES);
-  const raw = data?.data?.data ?? data?.data ?? data ?? [];
-  const cat = Array.isArray(raw)
-    ? raw.find((c: any) => Number(c.id) === Number(product.categoryId))
-    : null;
-  if (cat) {
-    categoryName = cat.name ?? '';
-    categoryHref = `/catalogo?categoria=${cat.slug ?? cat.id}`;
-  }
-} catch {
-  // Si falla la API de categorías, el breadcrumb cae al nombre del producto.
-}
-
 const listingHref = '/catalogo';
-const listingLabel = 'Tienda';
+const listingLabel = 'Todo';
 ---
 
 <PublicLayout
@@ -91,49 +72,75 @@ const listingLabel = 'Tienda';
     ]),
   ]}
 >
-  <div class="bg-bg min-h-screen pt-3 md:pt-5">
-    {/* pb mobile compacto: el bloque PAGO cierra la columna y
-        el detalle arranca enseguida; en desktop se mantiene pb-10 */}
-    <div class="max-w-[1400px] mx-auto px-6 md:px-14 py-3 pb-5 md:pb-10">
-      {/* Breadcrumb — mono editorial (ref. PDF ficha: TIENDA / PAÑALERAS) */}
-      <nav class="mb-4 font-mono text-[10px] uppercase tracking-[0.24em] text-text-muted flex items-center gap-3">
-        <a href="/catalogo" class="hover:text-text transition-colors">
-          Tienda
-        </a>
-        <span>/</span>
-        {categoryName ? (
-          <a href={categoryHref} class="text-text hover:text-accent transition-colors">
-            {categoryName}
-          </a>
-        ) : (
-          <span class="text-text">{product.name}</span>
-        )}
-      </nav>
+  {/* pb extra en móvil: la barra fija inferior no debe tapar el final de la página */}
+  <div class="bg-bg min-h-screen max-[959px]:pb-24" style="--m: clamp(18px, 3.6vw, 40px)">
+    {/* Migas: Inicio / Todo / Nombre */}
+    <nav aria-label="Migas de pan" class="mx-auto max-w-[1440px] px-[var(--m)] py-5 text-sm text-text-muted">
+      <a href="/" class="hover:text-text">Inicio</a>
+      <span aria-hidden="true"> / </span>
+      <a href={listingHref} class="hover:text-text">{listingLabel}</a>
+      <span aria-hidden="true"> / </span>
+      <span aria-current="page">{product.name}</span>
+    </nav>
 
-      <ProductDetailIsland
-        product={product}
-        pairsWith={pairsWithProducts}
-        client:load
+    {/* Galería + panel sticky + características y detalles (dependen del color elegido) */}
+    <ProductDetailIsland product={product} pairsWith={pairsWithProducts} client:load />
+
+    {/* Fundadora */}
+    <section class="grid items-center bg-grei min-[960px]:min-h-[380px] min-[960px]:grid-cols-2">
+      <img
+        src="/brand/bocetos.webp"
+        alt="Bocetos de las piezas LIVI"
+        loading="lazy"
+        class="aspect-[4/3] h-auto w-full object-cover min-[960px]:aspect-auto min-[960px]:h-full min-[960px]:max-h-[520px]"
       />
-    </div>
+      {/* TODO(cliente: cita real de la fundadora) */}
+      <div class="p-[clamp(30px,5vw,70px)] text-center">
+        <h2 class="mb-4 text-[clamp(28px,2.6vw,38px)]">Hecha por mamás, para mamás y papás</h2>
+        <p class="text-[17px]">
+          Nunca quisimos una pañalera para una sola etapa. Cada pieza LIVI está pensada para evolucionar
+          contigo: versátil, bonita y hecha para durar.
+        </p>
+        <p class="m-0 text-text-muted">La fundadora de LIVI</p>
+      </div>
+    </section>
 
-    {/* Secciones editoriales (detalle · beneficios · promesa LIVI) */}
-    <ProductEditorial product={product} />
+    {/* Preguntas frecuentes */}
+    <section class="py-[clamp(48px,7vw,96px)]">
+      <div class="mx-auto grid max-w-[1440px] gap-10 px-[var(--m)] min-[960px]:grid-cols-[1fr_2fr]">
+        <h2 class="text-[clamp(28px,2.6vw,38px)]">Estamos para ayudarte</h2>
+        <div>
+          {PRODUCT_FAQ.map((item) => (
+            <details class="group border-t border-line last:border-b">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-5 py-[18px] font-body text-[12.5px] font-medium uppercase tracking-[0.15em] [&::-webkit-details-marker]:hidden">
+                {item.question}
+                <span class="text-xl leading-none transition-transform duration-[240ms] group-open:rotate-45" aria-hidden="true">+</span>
+              </summary>
+              <p class="max-w-[760px] text-text-muted">{item.answer}</p>
+            </details>
+          ))}
+          <p class="mt-[18px]">
+            <a href="/faq" class="border-b border-accent pb-0.5 text-accent">Ver todas las preguntas</a>
+          </p>
+        </div>
+      </div>
+    </section>
 
-    {/* Te puede interesar — misma marca. Sin relacionados no se
-        pinta el contenedor: si no, queda un bloque vacío antes del footer. */}
+    {/* También te puede gustar — misma marca. Sin relacionados no se pinta
+        el contenedor: si no, queda un bloque vacío antes del footer. */}
     {relatedProducts.length > 0 && (
-      <div class="max-w-[1400px] mx-auto px-6 md:px-14 pb-10 pt-6 md:pb-12 md:pt-8">
+      <div class="mx-auto max-w-[1440px] px-[var(--m)] pb-[clamp(48px,7vw,96px)]">
         <ExploreCategoriesCarousel
           products={relatedProducts}
-          title="Te puede interesar"
+          title="También te puede gustar"
           client:visible
         />
       </div>
     )}
 
-    {/* Instagram — posts propios del producto si los tiene (admin), si no la
-        selección general de marca */}
-    <InstagramSection posts={product.instagramPosts} client:visible />
+    {/* Instagram — solo si el producto trae posts propios (admin) */}
+    {(product.instagramPosts?.length ?? 0) > 0 && (
+      <InstagramSection posts={product.instagramPosts} client:visible />
+    )}
   </div>
 </PublicLayout>

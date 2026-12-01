@@ -13,9 +13,11 @@ interface LoginFormProps {
   onSuccess: () => void;
   onSwitchToRegister: () => void;
   onSwitchToForgot: () => void;
+  /** Dentro de /cuenta las pestañas ya titulan y cambian de modo. */
+  bare?: boolean;
 }
 
-export default function LoginForm({ onSuccess, onSwitchToRegister, onSwitchToForgot }: LoginFormProps) {
+export default function LoginForm({ onSuccess, onSwitchToRegister, onSwitchToForgot, bare = false }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [keepSession, setKeepSession] = useState(false);
@@ -97,7 +99,7 @@ export default function LoginForm({ onSuccess, onSwitchToRegister, onSwitchToFor
           disabled={isPending}
           className={AUTH_SUBMIT_CLASS}
         >
-          {isPending ? <Loader size={18} color="currentColor" className="mx-auto" /> : 'Login'}
+          {isPending ? <Loader size={18} color="currentColor" className="mx-auto" /> : 'Ingresar'}
         </button>
 
         {/* Divider */}
@@ -120,16 +122,18 @@ export default function LoginForm({ onSuccess, onSwitchToRegister, onSwitchToFor
 
         {/* Crear cuenta: la acción secundaria del modal, con el tratamiento
             editorial del sitio en vez de un enlace suelto */}
-        <div className="mt-4 border-t border-border pt-5 text-center">
-          <p className="eyebrow mb-2 text-text-muted">¿Primera vez en LIVI?</p>
-          <button
-            type="button"
-            onClick={onSwitchToRegister}
-            className={`w-full ${BTN_SECONDARY}`}
-          >
-            Crear cuenta
-          </button>
-        </div>
+        {!bare && (
+          <div className="mt-4 border-t border-border pt-5 text-center">
+            <p className="eyebrow mb-2 text-text-muted">¿Primera vez en LIVI?</p>
+            <button
+              type="button"
+              onClick={onSwitchToRegister}
+              className={`w-full ${BTN_SECONDARY}`}
+            >
+              Crear cuenta
+            </button>
+          </div>
+        )}
       </form>
     </div>
   );
