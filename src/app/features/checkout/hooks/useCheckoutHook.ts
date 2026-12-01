@@ -4,6 +4,7 @@ import { useCartStore } from '@/app/store/cart/cartStore';
 import { useAuthStore } from '@/app/store/auth/authStore';
 import { useDeliveryMethodsHook } from './useDeliveryMethodsHook';
 import { useAddressesQuery } from '@/app/tanstack-queries/addressesQuery';
+import { useFreeShippingThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
 import { calcPayphoneSurcharge } from '@/app/helpers/calcPayphoneSurcharge';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
 import axiosInstance from '@/app/config/axiosConfig';
@@ -173,13 +174,19 @@ export function useCheckoutHook() {
     }
   }, [deliveryOptions, deliveryMethod]);
 
-  const deliveryCost = couponFreeShipping
+  const { data: freeShippingFrom = 0 } = useFreeShippingThresholdQuery();
+  const isGift = useCartStore((s) => s.isGift);
+  const giftMessage = useCartStore((s) => s.giftMessage);
+
+  const afterDiscount = Math.max(0, subtotal - couponDiscount);
+  // Envío gratis desde un monto (sobre subtotal − cupón); el servidor lo vuelve a aplicar.
+  const freeShippingApplies = freeShippingFrom > 0 && afterDiscount >= freeShippingFrom;
+
+  const deliveryCost = couponFreeShipping || freeShippingApplies
     ? 0
     : deliveryMethod
       ? (deliveryOptions.find((m) => m.method === deliveryMethod)?.cost ?? 0)
       : 0;
-
-  const afterDiscount = Math.max(0, subtotal - couponDiscount);
   const isPayphone = paymentMethod === 'PAYPHONE';
   const payphoneSurcharge = isPayphone ? calcPayphoneSurcharge(afterDiscount + deliveryCost) : 0;
   const total = afterDiscount + deliveryCost + payphoneSurcharge;
@@ -311,6 +318,8 @@ export function useCheckoutHook() {
         deliveryCost,
         couponCode: couponApplied ? couponCode : undefined,
         couponDiscount: couponApplied ? couponDiscount : undefined,
+        isGift: isGift || undefined,
+        giftMessage: isGift && giftMessage.trim() ? giftMessage.trim() : undefined,
         notes: [
           sizesNote && `Tallas: ${sizesNote}`,
           customer.cedula && `Cédula: ${customer.cedula}`,
@@ -385,6 +394,8 @@ export function useCheckoutHook() {
         deliveryCost,
         couponCode: couponApplied ? couponCode : undefined,
         couponDiscount: couponApplied ? couponDiscount : undefined,
+        isGift: isGift || undefined,
+        giftMessage: isGift && giftMessage.trim() ? giftMessage.trim() : undefined,
         notes: [
           sizesNote && `Tallas: ${sizesNote}`,
           customer.cedula && `Cédula: ${customer.cedula}`,

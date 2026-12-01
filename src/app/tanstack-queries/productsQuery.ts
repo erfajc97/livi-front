@@ -103,6 +103,7 @@ export const mapProduct = (raw: any): Product => {
           imageUrl: f.imageUrl ?? undefined,
           colorHex: f.colorHex ?? undefined,
           size: f.size ?? undefined,
+          stock: f.stock != null ? Number(f.stock) : undefined,
         }))
       : undefined,
     categoryId: raw.categoryId != null ? Number(raw.categoryId) : (raw.marca?.categoryId != null ? Number(raw.marca.categoryId) : undefined),
@@ -193,7 +194,7 @@ export const fetchProducts = async (params: ProductQueryParams): Promise<Paginat
   }
 };
 
-export const fetchProductById = async (id: string): Promise<Product> => {
+export const fetchProductById = async (id: string): Promise<Product | null> => {
   // La ruta pública es /producto/{id}-{slug}: resolver por el id numérico.
   const numericId = parseProductId(id);
   if (MOCK_ENABLED) {
@@ -209,6 +210,9 @@ export const fetchProductById = async (id: string): Promise<Product> => {
     }
     return mapProduct(data);
   } catch (error) {
+    // 404 = no existe o está dado de baja: la página responde 404, sin mostrar
+    // un producto de relleno.
+    if ((error as { response?: { status?: number } })?.response?.status === 404) return null;
     console.warn(`Error fetching product ${numericId}:`, error);
     return MOCK_PRODUCTS.find(p => p.id === numericId) ?? MOCK_PRODUCTS[0];
   }
@@ -227,7 +231,7 @@ export const useProductsQuery = ({ queryParams = {}, enabled = true }: UseProduc
   });
 
 export const useProductByIdQuery = (id: string, enabled = true) =>
-  useQuery<Product>({
+  useQuery<Product | null>({
     queryKey: ['products', id],
     queryFn:  () => fetchProductById(id),
     enabled:  enabled && !!id,

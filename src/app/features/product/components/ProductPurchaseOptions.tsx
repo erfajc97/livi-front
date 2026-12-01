@@ -7,7 +7,7 @@ import { useCartStore } from '@/app/store/cart/cartStore';
 import { sonnerResponse } from '@/app/helpers/sonnerResponse';
 import { DEFAULT_DISPATCH_CUTOFF_HOUR, deliveryRangeShort, dispatchDateShort } from '@/app/helpers/deliveryWindow';
 import TruckLineIcon from '@/assets/svg/TruckLineIcon';
-import { useDeliveryOffsetQuery, useDispatchCutoffQuery } from '@/app/tanstack-queries/settingsQuery';
+import { useDeliveryOffsetQuery, useDispatchCutoffQuery, useLowStockThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
 import PaymentMethodIcons from '@/app/components/PaymentMethodIcons';
 import type { Product, ProductVariant } from '@/app/types/global.types';
 import FitImage from '@/app/components/FitImage';
@@ -33,7 +33,7 @@ interface ProductPurchaseOptionsProps {
  * (product.sizes) como selector suelto; si tampoco hay, no se muestra talla.
  */
 /** Debajo de este stock se avisa "Últimas N unidades". */
-const LOW_STOCK_THRESHOLD = 5;
+const LOW_STOCK_DEFAULT = 3;
 
 export default function ProductPurchaseOptions({
   product,
@@ -146,10 +146,13 @@ export default function ProductPurchaseOptions({
   // Días extra de entrega configurados en el admin (setting opcional).
   const { data: deliveryOffset = 0 } = useDeliveryOffsetQuery();
   const { data: cutoffHour = DEFAULT_DISPATCH_CUTOFF_HOUR } = useDispatchCutoffQuery();
+  const { data: lowStockThreshold = LOW_STOCK_DEFAULT } = useLowStockThresholdQuery();
 
   // Number(): los decimales llegan como string desde el backend.
   const basePrice = Number(product.price ?? 0);
-  const stock = Number(product.stock ?? 0);
+  // Stock del color/talla elegido (availableQuantity ya trae el del producto
+  // si la variante no lleva stock propio).
+  const stock = Number(selected?.availableQuantity ?? product.stock ?? 0);
 
   const currentPrice = Number(selected?.price ?? basePrice);
   const discount = product.discount ?? 0;
@@ -157,13 +160,14 @@ export default function ProductPurchaseOptions({
   const discountedPrice = hasDiscount ? currentPrice * (1 - discount / 100) : currentPrice;
 
   const inStock = stock > 0;
-  // El stock es por producto (no por variante): se muestra la cantidad real
-  // para que el cliente sepa cuántas quedan, y "Últimas N" cuando escasea.
+  // El stock es por color/talla (o del producto si la variante no lo lleva).
+  // Con pocas unidades se avisa con la cantidad REAL (nunca un aviso inventado).
+  const colorLabel = selected?.name ? ` en ${selected.name}` : '';
   const statusLabel = !inStock
-    ? 'Agotado'
-    : stock <= LOW_STOCK_THRESHOLD
-      ? `Últimas ${stock} unidades`
-      : `En stock · ${stock} disponibles`;
+    ? `Agotado${colorLabel}`
+    : stock <= lowStockThreshold
+      ? `¡Quedan solo ${stock} unidades${colorLabel}!`
+      : 'En stock';
   const statusIsBad = !inStock;
 
   // Producto simple: sin variantes (el admin solo cargó nombre, precio y, a lo

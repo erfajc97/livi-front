@@ -59,7 +59,7 @@ export interface Product {
   minFormatPrice?: number;
   maxFormatPrice?: number;
   /** Lista compacta de variantes (colores) para las cards. */
-  formats?: { id: string; name?: string; size?: string; price: number; imageUrl?: string; colorHex?: string }[];
+  formats?: { id: string; name?: string; size?: string; stock?: number; price: number; imageUrl?: string; colorHex?: string }[];
   isActive: boolean;
   discount?: number;
   detailDescription?: string;

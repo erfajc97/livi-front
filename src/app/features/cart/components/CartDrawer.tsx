@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useCartStore } from '@/app/store/cart/cartStore';
 import { formatCurrency } from '@/app/helpers/formatCurrency';
+import { useFreeShippingThresholdQuery } from '@/app/tanstack-queries/settingsQuery';
 
 /**
  * Carrito drawer LIVI (ref. PDF carrito): panel lateral de 440 px que entra
@@ -14,6 +15,10 @@ export default function CartDrawer() {
   const setOpen = useCartStore((s) => s.setDrawerOpen);
   const updateQty = useCartStore((s) => s.updateQty);
   const removeItem = useCartStore((s) => s.removeItem);
+  const isGift = useCartStore((s) => s.isGift);
+  const giftMessage = useCartStore((s) => s.giftMessage);
+  const setGift = useCartStore((s) => s.setGift);
+  const { data: freeShippingFrom = 0 } = useFreeShippingThresholdQuery();
 
   const subtotal = items.reduce((acc, i) => acc + i.price * i.quantity, 0);
 
@@ -127,10 +132,47 @@ export default function CartDrawer() {
         {/* Footer del drawer */}
         {items.length > 0 && (
           <div className="border-t border-border px-6 py-5">
-            <div className="mb-4 flex items-center gap-2.5">
-              <span className="inline-block h-3.5 w-3.5 shrink-0 bg-accent" aria-hidden="true" />
-              <span className="font-body text-xs text-text-soft">Añadir envoltura de regalo LIVI — incluida</span>
-            </div>
+            {/* Envío gratis: barra de avance hacia el monto configurado en el admin */}
+            {freeShippingFrom > 0 && (
+              <div className="mb-4">
+                <p className="font-body text-xs text-text-soft">
+                  {subtotal >= freeShippingFrom
+                    ? '¡Tienes envío gratis!'
+                    : `Te faltan ${formatCurrency(freeShippingFrom - subtotal)} para el envío gratis`}
+                </p>
+                <div className="mt-2 h-[3px] w-full bg-border">
+                  <div
+                    className="h-full bg-accent transition-[width] duration-300"
+                    style={{ width: `${Math.min(100, (subtotal / freeShippingFrom) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Regalo: empaque LIVI incluido; con la casilla va sin precios y con tarjeta */}
+            <label className="mb-1 flex cursor-pointer items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={isGift}
+                onChange={(e) => setGift(e.target.checked)}
+                className="h-3.5 w-3.5 shrink-0 accent-[#4D0E12]"
+              />
+              <span className="font-body text-xs text-text-soft">¿Es un regalo? Va sin precios y con tarjeta — empaque LIVI incluido</span>
+            </label>
+            {isGift && (
+              <div className="mb-4 mt-2">
+                <textarea
+                  value={giftMessage}
+                  onChange={(e) => setGift(true, e.target.value)}
+                  maxLength={180}
+                  rows={3}
+                  placeholder="Mensaje para la tarjeta (opcional)"
+                  className="w-full resize-none border border-border bg-bg p-3 font-body text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
+                />
+                <p className="mt-1 text-right font-mono text-[9px] uppercase tracking-[0.2em] text-text-muted">{giftMessage.length}/180</p>
+              </div>
+            )}
+            {!isGift && <div className="mb-3" />}
 
             <div className="flex items-end justify-between">
               <span className="font-mono text-[11px] uppercase tracking-[0.20em] text-text">Subtotal</span>

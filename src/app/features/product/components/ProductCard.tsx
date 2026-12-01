@@ -17,6 +17,8 @@ interface Format {
   price: number;
   imageUrl?: string;
   colorHex?: string;
+  /** Stock propio del color (si lo lleva). */
+  stock?: number;
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
@@ -41,6 +43,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         price: Number(v.price),
         imageUrl: v.images?.[0]?.url,
         colorHex: v.colorHex,
+        stock: v.availableQuantity,
       }))
   )
     .filter((f) => f.price > 0)
@@ -50,7 +53,8 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [selectedId, setSelectedId] = useState<string | null>(formats[0]?.id ?? null);
   const selected = formats.find((f) => f.id === selectedId) ?? formats[0] ?? null;
 
-  const stock = Number(product.stock ?? 0);
+  // Stock del color elegido si lo lleva; si no, el del producto.
+  const stock = Number(selected?.stock ?? product.stock ?? 0);
   const hasStock = stock > 0;
 
   const discount = product.discount ?? 0;

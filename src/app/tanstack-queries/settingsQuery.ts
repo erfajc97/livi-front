@@ -36,3 +36,25 @@ export function useDispatchCutoffQuery() {
     staleTime: 1000 * 60 * 5,
   });
 }
+
+/**
+ * Monto desde el cual el envío es gratis (setting `free_shipping_threshold`,
+ * se edita en Ajustes del admin). 0 = sin envío gratis. El servidor lo aplica
+ * al crear la orden; aquí solo se muestra y se refleja en el total.
+ */
+export function useFreeShippingThresholdQuery() {
+  return useQuery({
+    queryKey: ['settings', 'free_shipping_threshold'],
+    queryFn: () => readSettingNumber('free_shipping_threshold', 0),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+/** Umbral de "stock bajo" (setting `low_stock_threshold`, por defecto 3). */
+export function useLowStockThresholdQuery() {
+  return useQuery({
+    queryKey: ['settings', 'low_stock_threshold'],
+    queryFn: () => readSettingNumber('low_stock_threshold', 3),
+    staleTime: 1000 * 60 * 5,
+  });
+}

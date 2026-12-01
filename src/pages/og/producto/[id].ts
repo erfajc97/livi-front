@@ -25,6 +25,7 @@ export const GET: APIRoute = async ({ params }) => {
   if (!id) return fallbackOgRedirect();
 
   const product = await fetchProductById(id);
+  if (!product) return fallbackOgRedirect();
   try {
     const jpeg = await renderShareJpeg(firstProductImage(product));
     if (!jpeg) return fallbackOgRedirect();

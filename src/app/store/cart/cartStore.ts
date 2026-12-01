@@ -23,6 +23,9 @@ const clampQty = (qty: number, max?: number) =>
 
 interface CartState {
   items: CartItem[];
+  /** Pedido de regalo: sin precios y con tarjeta escrita a mano. */
+  isGift: boolean;
+  giftMessage: string;
   isDrawerOpen: boolean;
   _hasHydrated?: boolean;
 
@@ -35,6 +38,7 @@ interface CartState {
   removeItem: (variantId: string) => void;
   updateQty: (variantId: string, quantity: number) => void;
   clearCart: () => void;
+  setGift: (isGift: boolean, message?: string) => void;
   setDrawerOpen: (open: boolean) => void;
   setHasHydrated: (hydrated: boolean) => void;
 }
@@ -43,6 +47,8 @@ export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
+      isGift: false,
+      giftMessage: '',
       isDrawerOpen: false,
       _hasHydrated: false,
 
@@ -87,7 +93,13 @@ export const useCartStore = create<CartState>()(
         }));
       },
 
-      clearCart: () => set({ items: [] }),
+      clearCart: () => set({ items: [], isGift: false, giftMessage: '' }),
+
+      setGift: (isGift, message) =>
+        set((state) => ({
+          isGift,
+          giftMessage: isGift ? (message ?? state.giftMessage).slice(0, 180) : '',
+        })),
 
       setDrawerOpen: (open) => set({ isDrawerOpen: open }),
 
@@ -97,7 +109,7 @@ export const useCartStore = create<CartState>()(
       name: 'livi-cart',
       storage: typeof window !== 'undefined' ? createJSONStorage(() => localStorage) : undefined,
       // Solo persistir items (no el estado del drawer)
-      partialize: (state) => ({ items: state.items }),
+      partialize: (state) => ({ items: state.items, isGift: state.isGift, giftMessage: state.giftMessage }),
       // Marcar como hidratado cuando se rehydrate desde localStorage
       onRehydrateStorage: () => (state) => {
         if (state) {
