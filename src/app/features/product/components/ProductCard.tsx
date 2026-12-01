@@ -146,8 +146,15 @@ export default function ProductCard({ product }: ProductCardProps) {
           )}
         </a>
 
-        {hasDiscount && (
+        {/* Etiqueta del admin ("Navidad", "Nuevo"): arriba a la izquierda */}
+        {product.label && (
           <span className="absolute left-3 top-3 bg-accent px-2.5 py-1 font-body text-[9px] font-medium uppercase tracking-[0.18em] text-bg">
+            {product.label}
+          </span>
+        )}
+
+        {hasDiscount && (
+          <span className={`absolute top-3 bg-accent ${product.label ? 'right-3' : 'left-3'} px-2.5 py-1 font-body text-[9px] font-medium uppercase tracking-[0.18em] text-bg`}>
             -{discount}%
           </span>
         )}

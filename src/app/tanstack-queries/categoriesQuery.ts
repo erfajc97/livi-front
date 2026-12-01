@@ -22,6 +22,8 @@ export interface NavCategory {
   /** Portada vertical para teléfono. Si es null se usa `imageUrl`. */
   mobileImageUrl: string | null
   isActive: boolean
+  /** Productos activos en la categoría (la API lo calcula). */
+  activeProductCount: number
   marcas: NavMarca[]
 }
 
@@ -35,6 +37,7 @@ function mapCategories(raw: any[]): NavCategory[] {
     imageUrl: c.imageUrl ?? null,
     mobileImageUrl: c.mobileImageUrl ?? null,
     isActive: c.isActive !== false,
+    activeProductCount: Number(c.activeProductCount ?? 0),
     marcas: (c.marcas ?? []).map((s: any) => ({
       id: String(s.id),
       name: s.name,
@@ -63,15 +66,21 @@ function useAllCategories<T>(select: (cats: NavCategory[]) => T) {
   })
 }
 
+/** Accesorios no se publica mientras no tenga productos activos (decisión de LIVI). */
+const isEmptyAccessories = (c: NavCategory): boolean =>
+  /accesorio|accessor/.test(c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()) &&
+  c.activeProductCount === 0
+
 /** Tienda: categorías activas → solo marcas activas. */
 const selectActive = (cats: NavCategory[]): NavCategory[] =>
   cats
+    .filter((c) => !isEmptyAccessories(c))
     .map((c) => ({ ...c, marcas: c.marcas.filter((m) => m.isActive) }))
     .filter((c) => c.isActive && c.marcas.length > 0)
 
 /** Catálogo (filtros/banner/home): todas las categorías, solo marcas activas. */
 const selectActiveMarcas = (cats: NavCategory[]): NavCategory[] =>
-  cats.map((c) => ({ ...c, marcas: c.marcas.filter((m) => m.isActive) }))
+  cats.filter((c) => !isEmptyAccessories(c)).map((c) => ({ ...c, marcas: c.marcas.filter((m) => m.isActive) }))
 
 /** Categorías activas con marcas activas. */
 export const useCategoriesQuery = () => useAllCategories(selectActive)
@@ -86,7 +95,7 @@ export const useNormalCategoriesQuery = () => useAllCategories(selectActive)
  *  (con `selectActive` una categoría sin marcas desaparecía del menú). */
 const selectActiveWithOptionalMarcas = (cats: NavCategory[]): NavCategory[] =>
   cats
-    .filter((c) => c.isActive)
+    .filter((c) => c.isActive && !isEmptyAccessories(c))
     .map((c) => ({ ...c, marcas: c.marcas.filter((m) => m.isActive) }))
 
 export const useMenuCategoriesQuery = () =>

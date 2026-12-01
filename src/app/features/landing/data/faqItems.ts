@@ -37,7 +37,7 @@ export const SITE_FAQ: FaqItem[] = [
   {
     question: '¿Hacen envíos a todo Ecuador?',
     answer:
-      'Sí. Servientrega a Guayaquil cuesta $3 y al resto de provincias $7. El plazo habitual es 24 a 72 horas hábiles. También puedes retirar en tienda sin costo de envío.',
+      'Sí. Servientrega a Guayaquil cuesta $3 y al resto de provincias $6,50. El plazo habitual es 24 a 72 horas hábiles. También puedes retirar en tienda sin costo de envío.',
   },
   {
     question: '¿Hasta qué hora despachan el mismo día?',

@@ -92,6 +92,7 @@ export const mapProduct = (raw: any): Product => {
       } catch { return undefined; }
     })(),
     stock: raw.stock != null ? Number(raw.stock) : undefined,
+    label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : undefined,
     price: raw.price ? Number(raw.price) : undefined,
     minFormatPrice: raw.minFormatPrice != null ? Number(raw.minFormatPrice) : undefined,
     maxFormatPrice: raw.maxFormatPrice != null ? Number(raw.maxFormatPrice) : undefined,

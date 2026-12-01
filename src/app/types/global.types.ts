@@ -73,6 +73,8 @@ export interface Product {
   /** Posts de Instagram de la ficha: enlace + imagen de la card. */
   instagramPosts?: { url: string; image: string }[];
   stock?: number;
+  /** Etiqueta de la tarjeta ("Navidad", "Nuevo"); la define el admin. */
+  label?: string;
   price?: number;
   categoryId?: number;
   marcaId?: number;
