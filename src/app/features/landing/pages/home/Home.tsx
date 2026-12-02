@@ -12,6 +12,7 @@ import CategoryTiles, { type CategoryTile } from '../../components/sections-home
 import BrandStatement from '../../components/sections-home/BrandStatement';
 import CompleteLook from '../../components/sections-home/CompleteLook';
 import InstagramSection from '../../components/sections-home/InstagramSection';
+import { useLandingSectionsActiveQuery } from '@/app/tanstack-queries/landingSectionsQuery';
 import { galleryOf } from '../../components/sections-home/homeHelpers';
 
 interface HomeProps {
@@ -28,6 +29,11 @@ interface HomeProps {
 function HomeContent({ initialProducts, initialCategories }: HomeProps) {
   const { data: products = [], isLoading } = useShopProducts(initialProducts);
   const { data: categories = [] } = useShopCategories(initialCategories);
+
+  const { data: sections = [] } = useLandingSectionsActiveQuery('home');
+  const productSections = sections.filter((s) => (s.type ?? 'products') === 'products' && s.products.length > 0);
+  const tilesSection = sections.find((s) => s.type === 'categories' && (s.items?.length ?? 0) > 0);
+  const lookSection = sections.find((s) => s.type === 'look');
 
   const data = useMemo(() => {
     const active = products.filter((p) => p.isActive !== false);
@@ -70,12 +76,38 @@ function HomeContent({ initialProducts, initialCategories }: HomeProps) {
   return (
     <div className="bg-bg">
       {(isLoading || data.rail.length > 0) && <BestSellersRail entries={data.rail} isLoading={isLoading} />}
+      {productSections.map((s) => (
+        <BestSellersRail
+          key={s.id}
+          id={`seccion-${s.id}`}
+          title={s.title}
+          href={null}
+          entries={expandByColor(s.products.filter((p) => p.isActive !== false))}
+        />
+      ))}
       <GiftSplit />
       {data.featured && <ModelBlock product={data.featured} />}
       <NewsletterSection />
-      <CategoryTiles tiles={data.tiles} />
+      <CategoryTiles
+        tiles={
+          tilesSection
+            ? (tilesSection.items ?? []).map((it, i) => ({
+                key: `${tilesSection.id}-${i}`,
+                title: it.label,
+                href: it.href || '/catalogo',
+                image: it.imageUrl,
+                alt: it.label,
+              }))
+            : data.tiles
+        }
+      />
       <BrandStatement />
-      <CompleteLook products={data.look} />
+      <CompleteLook
+        products={lookSection && lookSection.products.length ? lookSection.products : data.look}
+        title={lookSection?.title}
+        body={lookSection?.body}
+        imageUrl={lookSection?.imageUrl}
+      />
       <InstagramSection />
     </div>
   );

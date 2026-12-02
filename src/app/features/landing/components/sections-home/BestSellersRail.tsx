@@ -8,13 +8,18 @@ interface Props {
   /** Tarjetas por color, ya ordenadas por `salesCount` real. */
   entries: ColorEntry[];
   isLoading?: boolean;
+  /** Título de la sección (por defecto "Los más vendidos"). */
+  title?: string;
+  /** Enlace "Ver todo" (null lo oculta). */
+  href?: string | null;
+  id?: string;
 }
 
 /**
  * "Los más vendidos": riel con scroll-snap nativo — 4 tarjetas visibles
  * (3 en ≤1100 px, 1,4 en ≤700 px), barra de progreso y flecha siguiente.
  */
-export default function BestSellersRail({ entries, isLoading = false }: Props) {
+export default function BestSellersRail({ entries, isLoading = false, title = 'Los más vendidos', href = '/catalogo', id = 'mas-vendidos' }: Props) {
   const railRef = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState({ width: 100, left: 0 });
 
@@ -50,11 +55,11 @@ export default function BestSellersRail({ entries, isLoading = false }: Props) {
     'flex-[0_0_calc((100%-60px)/4)] snap-start max-[1100px]:flex-[0_0_calc((100%-40px)/3)] max-[700px]:flex-[0_0_72%]';
 
   return (
-    <section className={SEC} aria-labelledby="mas-vendidos">
+    <section className={SEC} aria-labelledby={id}>
       <div className={WRAP}>
         <div className="mb-[26px] flex items-baseline justify-between gap-5">
-          <h2 id="mas-vendidos" className="text-[clamp(28px,2.6vw,38px)]">Los más vendidos</h2>
-          <a href="/catalogo" className="lnk on text-accent">Ver todo</a>
+          <h2 id={id} className="text-[clamp(28px,2.6vw,38px)]">{title}</h2>
+          {href && <a href={href} className="lnk on text-accent">Ver todo</a>}
         </div>
 
         <div className="relative">

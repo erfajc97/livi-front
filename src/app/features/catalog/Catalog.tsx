@@ -4,7 +4,7 @@ import ProductCard from '@/app/features/product/components/ProductCard';
 import ProductCardSkeleton from '@/app/components/UI/ProductCardSkeleton';
 import { expandByColor, entryKey, swatchBackground } from '@/app/features/product/components/productColors';
 import type { Product } from '@/app/types/global.types';
-import CatalogSubnav, { type CatalogNavKey } from './components/CatalogSubnav';
+import type { CatalogNavKey } from './components/CatalogSubnav';
 import ToteVsBackpack from './components/ToteVsBackpack';
 import { useShopCategories, useShopProducts } from './hooks/useShopProducts';
 import {
@@ -34,9 +34,9 @@ const WRAP = 'mx-auto w-full max-w-[1440px] px-[clamp(18px,3.6vw,40px)]';
 
 /** Filtros heredados de la URL (`?search=`, `?marca=`): se siguen aceptando. */
 function readLegacyParams() {
-  if (typeof window === 'undefined') return { search: '', marca: '' };
+  if (typeof window === 'undefined') return { search: '', marca: '', categoria: '' };
   const p = new URLSearchParams(window.location.search);
-  return { search: (p.get('search') ?? '').trim().toLowerCase(), marca: (p.get('marca') ?? '').trim().toLowerCase() };
+  return { search: (p.get('search') ?? '').trim().toLowerCase(), marca: (p.get('marca') ?? '').trim().toLowerCase(), categoria: (p.get('categoria') ?? '').trim().toLowerCase() };
 }
 
 function CatalogContent({ kind, initialProducts, initialCategories }: CatalogProps) {
@@ -51,7 +51,7 @@ function CatalogContent({ kind, initialProducts, initialCategories }: CatalogPro
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [colorFilter, setColorFilter] = useState('all');
   const [order, setOrder] = useState<SortKey>('dest');
-  const [legacy, setLegacy] = useState({ search: '', marca: '' });
+  const [legacy, setLegacy] = useState({ search: '', marca: '', categoria: '' });
   useEffect(() => setLegacy(readLegacyParams()), []);
 
   const categoryOf = (k: CategoryKind) => findCategory(categories, k);
@@ -62,6 +62,10 @@ function CatalogContent({ kind, initialProducts, initialCategories }: CatalogPro
   const sectionProducts = useMemo(() => {
     let list = products.filter((p) => p.isActive !== false);
     if (kind) list = section ? list.filter((p) => p.categoryId === section.id) : [];
+    if (legacy.categoria) {
+      const cat = categories.find((c) => c.slug.toLowerCase() === legacy.categoria);
+      list = cat ? list.filter((p) => p.categoryId === cat.id) : [];
+    }
     if (legacy.search) list = list.filter((p) => p.name.toLowerCase().includes(legacy.search));
     if (legacy.marca) {
       list = list.filter(
@@ -71,7 +75,7 @@ function CatalogContent({ kind, initialProducts, initialCategories }: CatalogPro
       );
     }
     return list;
-  }, [products, kind, section, legacy]);
+  }, [products, kind, section, legacy, categories]);
 
   const entries = useMemo(() => expandByColor(sectionProducts), [sectionProducts]);
 
@@ -122,11 +126,9 @@ function CatalogContent({ kind, initialProducts, initialCategories }: CatalogPro
 
   return (
     <div className="bg-bg">
-      <CatalogSubnav active={active} />
-
       <div className={WRAP}>
         <header className="pb-[18px] pt-10">
-          <h1 className="text-[clamp(30px,3vw,40px)]">{TITLES[active]}</h1>
+          <h1 className="text-[clamp(30px,3vw,40px)]">{legacy.categoria ? (categories.find((c) => c.slug.toLowerCase() === legacy.categoria)?.name ?? TITLES[active]) : TITLES[active]}</h1>
         </header>
 
         {/* Barra: vista cuatro/tres + filtrar y ordenar */}

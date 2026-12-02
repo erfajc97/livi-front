@@ -10,6 +10,7 @@ export interface CategoryLite {
   slug: string;
   imageUrl: string | null;
   activeProductCount: number;
+  isFeatured: boolean;
 }
 
 const normalize = (s: string) =>
@@ -41,8 +42,41 @@ export async function fetchCategoryList(): Promise<CategoryLite[]> {
         slug: String(c.slug ?? normalize(String(c.name ?? ''))),
         imageUrl: c.imageUrl ?? null,
         activeProductCount: Number(c.activeProductCount ?? 0),
+        isFeatured: Boolean(c.isFeatured),
       }));
   } catch {
     return [];
   }
+}
+
+export interface NavCategory {
+  label: string;
+  href: string;
+  key: string;
+}
+
+/**
+ * Categorías del menú: solo las marcadas como "estrella" en el admin (y con
+ * productos). Si todavía no hay ninguna marcada, se muestran Pañaleras y
+ * Mochilas como hasta ahora.
+ */
+export function navCategories(list: CategoryLite[]): NavCategory[] {
+  const featured = list.filter((c) => c.isFeatured && c.activeProductCount > 0);
+  const base = featured.length
+    ? featured
+    : list.filter((c) => categoryKind(c.name) !== null && c.activeProductCount > 0);
+  const out = base.map((c) => {
+    const kind = categoryKind(c.name);
+    return {
+      key: kind ?? c.slug,
+      label: c.name,
+      href: kind ? `/catalogo/${kind}` : `/catalogo?categoria=${encodeURIComponent(c.slug)}`,
+    };
+  });
+  return out.length
+    ? out
+    : [
+        { key: 'panaleras', label: 'Pañaleras', href: '/catalogo/panaleras' },
+        { key: 'mochilas', label: 'Mochilas', href: '/catalogo/mochilas' },
+      ];
 }

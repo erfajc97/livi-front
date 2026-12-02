@@ -3,6 +3,8 @@ import { isLinkActive } from '../../hooks/useNavbarHook';
 import { IconClose } from './NavIcons';
 
 interface MobileMenuProps {
+  /** Categorías dinámicas + Tienda/Regalos/Historia (desde Navbar). */
+  links?: { href: string; label: string; exact?: boolean }[];
   open: boolean;
   pathname: string;
   isAuthenticated?: boolean;
@@ -29,6 +31,7 @@ const lnk =
  * sacan del árbol de foco cuando está cerrado.
  */
 export default function MobileMenu({
+  links,
   open,
   pathname,
   isAuthenticated,
@@ -74,7 +77,7 @@ export default function MobileMenu({
       </button>
 
       <div className="px-[clamp(18px,3.6vw,40px)] pb-10 pt-[76px]">
-        {MAIN_LINKS.map((l) => (
+        {(links ? [...links.filter((l) => l.href !== '/el-taller'), { href: '/el-taller', label: 'El taller' }] : MAIN_LINKS).map((l) => (
           <a
             key={l.href}
             href={l.href}

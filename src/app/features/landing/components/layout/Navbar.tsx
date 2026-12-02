@@ -3,6 +3,8 @@ import AuthModalIsland from '@/app/features/auth/AuthModalIsland';
 import CartDrawer from '@/app/features/cart/components/CartDrawer';
 import { useCartStore } from '@/app/store/cart/cartStore';
 import AppProviders from '@/app/providers/AppProviders';
+import { useShopCategories } from '@/app/features/catalog/hooks/useShopProducts';
+import { navCategories } from '@/app/features/catalog/lib/categories';
 import { useNavbarHook, isLinkActive } from '../../hooks/useNavbarHook';
 import AnnouncementBar from './AnnouncementBar';
 import MobileMenu from './MobileMenu';
@@ -10,9 +12,7 @@ import NavbarSearch from './NavbarSearch';
 import NewsletterPopup from './NewsletterPopup';
 import { ICON_BTN, IconBag, IconMenu, IconSearch, IconUser } from './NavIcons';
 
-const NAV = [
-  { href: '/catalogo/panaleras', label: 'Pañaleras', key: 'panaleras', exact: false },
-  { href: '/catalogo/mochilas', label: 'Mochilas', key: 'mochilas', exact: false },
+const NAV_TAIL = [
   { href: '/catalogo', label: 'Tienda', key: 'tienda', exact: true },
   { href: '/regalos', label: 'Regalos', key: 'regalos', exact: false },
   { href: '/nuestra-historia', label: 'Nuestra historia', key: 'historia', exact: false },
@@ -23,7 +23,12 @@ const NAV = [
  * sticky de 84 px (62 px en móvil). Escritorio: logo | menú centrado |
  * buscar · cuenta · carrito. Móvil (<960 px): menú + buscar | logo | carrito.
  */
-export default function Navbar() {
+function NavbarInner() {
+  const { data: cats } = useShopCategories();
+  const NAV = [
+    ...navCategories(cats ?? []).map((c) => ({ ...c, exact: false })),
+    ...NAV_TAIL,
+  ];
   const { itemCount, isAuthenticated, authOpen, setAuthOpen, pathname } = useNavbarHook();
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -56,7 +61,7 @@ export default function Navbar() {
   );
 
   return (
-    <AppProviders withToaster>
+    <>
       <AnnouncementBar />
       <header className="sticky top-0 z-40 bg-grei text-ink">
         <div className="mx-auto grid h-[62px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-[clamp(18px,3.6vw,40px)] min-[960px]:flex min-[960px]:h-[84px] min-[960px]:gap-7">
@@ -125,6 +130,7 @@ export default function Navbar() {
       </header>
 
       <MobileMenu
+        links={NAV}
         open={menuOpen}
         pathname={pathname}
         isAuthenticated={isAuthenticated}
@@ -135,6 +141,14 @@ export default function Navbar() {
       <NewsletterPopup />
       <AuthModalIsland open={authOpen} onClose={() => setAuthOpen(false)} />
       <CartDrawer />
+    </>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <AppProviders withToaster>
+      <NavbarInner />
     </AppProviders>
   );
 }

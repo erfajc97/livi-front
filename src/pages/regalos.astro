@@ -2,7 +2,6 @@
 export const prerender = false;
 
 import PublicLayout from '@/layouts/PublicLayout.astro';
-import CatalogSubnav from '@/app/features/catalog/components/CatalogSubnav';
 import ColorCardGrid from '@/app/features/catalog/components/ColorCardGrid';
 import { fetchProducts } from '@/app/tanstack-queries/productsQuery';
 
@@ -19,7 +18,6 @@ const pane =
   description="Regala una pieza LIVI en su caja con dust bag, tissue a rayas y tu mensaje escrito a mano. Sin precios dentro y sin costo."
   canonical="/regalos"
 >
-  <CatalogSubnav active="regalos" />
 
   {/* Portada partida: copy + foto de Navidad */}
   <section class="grid min-[961px]:min-h-[520px] min-[961px]:grid-cols-2">

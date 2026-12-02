@@ -104,9 +104,19 @@ export interface Banner {
   position?: number;
 }
 
+export interface LandingSectionItem {
+  label: string;
+  imageUrl: string;
+  href?: string;
+}
+
 export interface LandingSection {
   id: number;
   title: string;
+  type?: 'products' | 'categories' | 'look';
+  body?: string | null;
+  imageUrl?: string | null;
+  items?: LandingSectionItem[];
   order: number;
   isActive: boolean;
   products: Product[];

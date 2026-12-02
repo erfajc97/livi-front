@@ -1,7 +1,7 @@
 import { WRAP, SEC } from './homeHelpers';
 
 export interface CategoryTile {
-  key: 'panaleras' | 'mochilas';
+  key: string;
   title: string;
   href: string;
   image: string;
